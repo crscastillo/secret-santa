@@ -98,6 +98,7 @@ function Organizer({ t }: { t: Dict }) {
   const [screen, setScreen] = useState<Screen>("setup");
   const [pairs, setPairs] = useState<Record<string, string>>({});
   const [showLocal, setShowLocal] = useState(!cloudEnabled);
+  const [showCreate, setShowCreate] = useState(false);
 
   useEffect(() => {
     try {
@@ -156,18 +157,37 @@ function Organizer({ t }: { t: Dict }) {
           {cloudEnabled && (
             <>
               <MyEvents t={t} />
-              <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.startParty}</h2>
-              <div className="grid gap-3">
-                <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
-                  {t.eventName}
-                  <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
-                </label>
-                <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
-                  {t.budget}
-                  <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
-                </label>
-              </div>
-              <InviteButton t={t} event={event} budget={budget} primary />
+              {!showCreate ? (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => {
+                    setEvent("");
+                    setBudget("");
+                    setShowCreate(true);
+                  }}
+                >
+                  ➕ {t.startParty}
+                </Button>
+              ) : (
+                <>
+                  <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.startParty}</h2>
+                  <div className="grid gap-3">
+                    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                      {t.eventName}
+                      <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                      {t.budget}
+                      <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
+                    </label>
+                  </div>
+                  <InviteButton t={t} event={event} budget={budget} primary />
+                  <Button variant="link" className="mx-auto" onClick={() => setShowCreate(false)}>
+                    ← {t.back}
+                  </Button>
+                </>
+              )}
               <Button variant="link" className="mx-auto" onClick={() => setShowLocal((v) => !v)}>
                 {showLocal ? `← ${t.back}` : t.quickDrawToggle}
               </Button>
