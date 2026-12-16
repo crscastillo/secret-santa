@@ -81,3 +81,6 @@ button, .primary, .ghost { font: inherit; cursor: pointer; }
 .snow span { position: absolute; top: -30px; color: rgba(255,255,255,.85); text-shadow: 0 0 3px rgba(0,0,0,.15); animation: fall linear infinite; }
 @keyframes fall { to { transform: translateY(110dvh) rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) { .snow, .gift, .target { animation: none } .snow { display: none } }
+.small { font-size: 13px; text-align: center; margin-top: -8px; }
+.ghost.invite { border: 2px dashed var(--line); border-radius: 12px; color: var(--green); }
+.chips.readonly li { padding-right: 14px; }

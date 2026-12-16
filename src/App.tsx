@@ -1,24 +1,40 @@
 import { useEffect, useMemo, useState } from "react";
 import { dict, detectLang, saveLang, type Lang, type Dict } from "./i18n";
 import { draw, encode, decode, type Payload } from "./draw";
+import { Reveal } from "./Reveal";
+import { Join, Admin, TokenReveal, InviteButton } from "./Shared";
 
 type Screen = "setup" | "result" | "phone" | "links";
 const STORE = "ss-draft";
 
-function readHash(): Payload | null | undefined {
-  const m = location.hash.match(/^#\/r\/(.+)$/);
-  if (!m) return undefined; // not a reveal link
-  return decode(m[1]);
+type Route =
+  | { k: "home" }
+  | { k: "local"; p: Payload | null }
+  | { k: "join"; id: string }
+  | { k: "admin"; id: string; admin: string }
+  | { k: "token"; token: string };
+
+function readRoute(): Route {
+  const h = location.hash;
+  let m = h.match(/^#\/r\/(.+)$/);
+  if (m) return { k: "local", p: decode(m[1]) };
+  m = h.match(/^#\/e\/([\w-]+)$/);
+  if (m) return { k: "join", id: m[1] };
+  m = h.match(/^#\/a\/([\w-]+)\.([\w-]+)$/);
+  if (m) return { k: "admin", id: m[1], admin: m[2] };
+  m = h.match(/^#\/t\/([\w-]+)$/);
+  if (m) return { k: "token", token: m[1] };
+  return { k: "home" };
 }
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(detectLang);
   const t = dict[lang] as Dict;
-  const [reveal, setReveal] = useState(readHash);
+  const [route, setRoute] = useState<Route>(readRoute);
 
   useEffect(() => saveLang(lang), [lang]);
   useEffect(() => {
-    const on = () => setReveal(readHash());
+    const on = () => setRoute(readRoute());
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
@@ -26,7 +42,7 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <a className="brand" href="#/" onClick={() => setReveal(undefined)}>
+        <a className="brand" href="#/" onClick={() => setRoute({ k: "home" })}>
           🎅 {t.title}
         </a>
         <button className="lang" onClick={() => setLang(lang === "en" ? "es" : "en")}>
@@ -34,7 +50,11 @@ export default function App() {
         </button>
       </header>
       <main>
-        {reveal === undefined ? <Organizer t={t} /> : <Reveal t={t} p={reveal} />}
+        {route.k === "home" && <Organizer t={t} />}
+        {route.k === "local" && <Reveal t={t} p={route.p} />}
+        {route.k === "join" && <Join t={t} id={route.id} />}
+        {route.k === "admin" && <Admin t={t} id={route.id} admin={route.admin} />}
+        {route.k === "token" && <TokenReveal t={t} token={route.token} />}
       </main>
       <Snow />
     </div>
@@ -170,6 +190,7 @@ function Organizer({ t }: { t: Dict }) {
       <button className="primary" disabled={names.length < 3} onClick={doDraw}>
         {t.draw}
       </button>
+      <InviteButton t={t} event={event} budget={budget} />
       {names.length > 0 && (
         <button className="ghost" onClick={() => setNames([])}>
           {t.clear}
@@ -331,48 +352,6 @@ function Links({
       <button className="ghost" onClick={onBack}>
         ← {t.back}
       </button>
-    </section>
-  );
-}
-
-/* ---------------- Recipient reveal ---------------- */
-
-function Reveal({ t, p }: { t: Dict; p: Payload | null }) {
-  const [shown, setShown] = useState(false);
-
-  if (!p)
-    return (
-      <section className="card center">
-        <div className="big">🤔</div>
-        <h1>{t.badLink}</h1>
-        <p className="muted">{t.badLinkSub}</p>
-        <a className="primary" href="#/">{t.home}</a>
-      </section>
-    );
-
-  return (
-    <section className="card center">
-      {p.e && <div className="progress">{p.e}</div>}
-      <h1>{t.hello(p.g)}</h1>
-      {!shown ? (
-        <>
-          <p className="muted">{t.revealIntro}</p>
-          <button className="gift" onClick={() => setShown(true)} aria-label={t.tapReveal}>
-            🎁
-          </button>
-          <p className="muted">{t.tapReveal}</p>
-        </>
-      ) : (
-        <>
-          <p className="muted">{t.youGot}</p>
-          <div className="target">{p.r}</div>
-          {p.b && <p className="pill">💰 {t.budgetLine(p.b)}</p>}
-          <p className="muted">{t.keepSecret}</p>
-        </>
-      )}
-      <a className="ghost link" href="#/" onClick={() => location.reload()}>
-        {t.makeOwn}
-      </a>
     </section>
   );
 }
