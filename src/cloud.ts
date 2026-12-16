@@ -19,6 +19,8 @@ interface Participant {
   token: string;
   receiverId: string | null;
   revealed: boolean;
+  /** Typed in by the organizer from the admin page, rather than self-joined via the invite link. */
+  addedByAdmin: boolean;
 }
 interface Party {
   id: string;
@@ -27,6 +29,8 @@ interface Party {
   budget: string;
   activatedAt: string | null;
   drawnAt: string | null;
+  /** Participant id of the organizer herself, if she added herself as a player. */
+  organizerId: string | null;
   participants: Participant[];
 }
 
@@ -65,6 +69,7 @@ export interface EventInfo {
   drawn: boolean;
   participants: string[];
   pickedCount: number;
+  hasOrganizer: boolean;
 }
 export interface Mine {
   event: string;
@@ -83,6 +88,7 @@ export async function createEvent(name: string, budget: string): Promise<{ id: s
     budget: (budget ?? "").trim().slice(0, 20),
     activatedAt: null,
     drawnAt: null,
+    organizerId: null,
     participants: [],
   };
   await putParty(party);
@@ -99,10 +105,11 @@ export async function getEvent(id: string): Promise<EventInfo | null> {
     drawn: party.drawnAt !== null,
     participants: party.participants.map((p) => p.name),
     pickedCount: party.participants.filter((p) => p.revealed).length,
+    hasOrganizer: party.organizerId !== null,
   };
 }
 
-function addToParty(party: Party, name: string): string {
+function addToParty(party: Party, name: string, addedByAdmin: boolean): string {
   if (party.activatedAt !== null) throw new CloudError("already_started");
   if (party.participants.length >= 100) throw new CloudError("full");
   const n = (name ?? "").trim().slice(0, 40);
@@ -111,23 +118,33 @@ function addToParty(party: Party, name: string): string {
     throw new CloudError("name_taken");
   }
   const token = uid();
-  party.participants.push({ id: uid(), name: n, token, receiverId: null, revealed: false });
+  party.participants.push({ id: uid(), name: n, token, receiverId: null, revealed: false, addedByAdmin });
   return token;
 }
 
 export async function joinEvent(id: string, name: string): Promise<{ token: string }> {
   const party = await getParty(id);
   if (!party) throw new CloudError("not_found");
-  const token = addToParty(party, name);
+  const token = addToParty(party, name, false);
   await putParty(party);
   return { token };
 }
 
-/** Organizer adds someone who can't join themselves. Returns their personal token to share. */
-export async function addParticipant(id: string, admin: string, name: string): Promise<{ token: string }> {
+/**
+ * Organizer adds someone who can't join themselves. Returns their personal token to share.
+ * Pass asOrganizer when the organizer is adding her own name, so her own draw can try to
+ * exclude the other names she typed in herself (see activateEvent).
+ */
+export async function addParticipant(
+  id: string,
+  admin: string,
+  name: string,
+  asOrganizer = false,
+): Promise<{ token: string }> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
-  const token = addToParty(party, name);
+  const token = addToParty(party, name, true);
+  if (asOrganizer) party.organizerId = party.participants[party.participants.length - 1].id;
   await putParty(party);
   return { token };
 }
@@ -135,6 +152,8 @@ export async function addParticipant(id: string, admin: string, name: string): P
 export async function removePerson(id: string, admin: string, name: string): Promise<null> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin || party.activatedAt !== null) throw new CloudError("forbidden");
+  const removed = party.participants.find((p) => p.name === name);
+  if (removed && removed.id === party.organizerId) party.organizerId = null;
   party.participants = party.participants.filter((p) => p.name !== name);
   await putParty(party);
   return null;
@@ -145,15 +164,32 @@ export async function removePerson(id: string, admin: string, name: string): Pro
  * cyclic shuffle — nobody gets themselves) but kept hidden per person until they pick
  * their own paper; "picking" only reveals an already-fixed match, so no one's result
  * can change after they've seen it.
+ *
+ * If the organizer added herself as a player, we also try (rejection sampling over a
+ * few hundred reshuffles) to avoid giving her someone she typed in herself — picking a
+ * name you just entered on your own phone isn't much of a surprise. When every other
+ * player was also added by her, this can't be satisfied and we fall back to a plain
+ * random derangement.
  */
 export async function activateEvent(id: string, admin: string): Promise<null> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
   if (party.activatedAt !== null) throw new CloudError("already_started");
   if (party.participants.length < 3) throw new CloudError("too_few");
-  const shuffled = [...party.participants].sort(() => Math.random() - 0.5);
-  shuffled.forEach((p, i) => {
-    p.receiverId = shuffled[(i + 1) % shuffled.length].id;
+
+  const ps = party.participants;
+  let order = ps;
+  let receivers: Participant[] = [];
+  const maxAttempts = party.organizerId ? 300 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    order = [...ps].sort(() => Math.random() - 0.5);
+    receivers = order.map((_, i) => order[(i + 1) % order.length]);
+    if (!party.organizerId) break;
+    const idx = order.findIndex((p) => p.id === party.organizerId);
+    if (!receivers[idx].addedByAdmin) break;
+  }
+  order.forEach((p, i) => {
+    p.receiverId = receivers[i].id;
     p.revealed = false;
   });
   party.activatedAt = new Date().toISOString();

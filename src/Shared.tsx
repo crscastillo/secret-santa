@@ -18,6 +18,8 @@ function errText(t: Dict, e: unknown): string {
 }
 
 const base = () => `${location.origin}${location.pathname}`;
+const selfTokenKey = (id: string) => `ss-self-${id}`;
+const selfNameKey = (id: string) => `ss-self-name-${id}`;
 
 /** Button on the home screen: creates a shared event and opens the organizer page. */
 export function InviteButton({ t, event, budget, primary }: { t: Dict; event: string; budget: string; primary?: boolean }) {
@@ -79,8 +81,11 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
+  const [asMe, setAsMe] = useState(false);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [copiedName, setCopiedName] = useState<string | null>(null);
+  const [selfToken, setSelfToken] = useState(() => localStorage.getItem(selfTokenKey(id)));
+  const [selfName, setSelfName] = useState(() => localStorage.getItem(selfNameKey(id)));
   const url = `${base()}#/e/${id}`;
 
   if (ev === undefined) return <section className="card center"><div className="big">🎁</div></section>;
@@ -137,11 +142,19 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
             e.preventDefault();
             if (!name.trim()) return;
             const n = name.trim();
+            const markAsMe = asMe && !ev.hasOrganizer;
             await act(async () => {
-              const r = await addParticipant(id, admin, n);
+              const r = await addParticipant(id, admin, n, markAsMe);
               setLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${r.token}` }));
+              if (markAsMe) {
+                localStorage.setItem(selfTokenKey(id), r.token);
+                localStorage.setItem(selfNameKey(id), n);
+                setSelfToken(r.token);
+                setSelfName(n);
+              }
             });
             setName("");
+            setAsMe(false);
           }}
         >
           <input
@@ -153,6 +166,12 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
             maxLength={40}
           />
           <button type="submit" disabled={busy || !name.trim()}>{t.add}</button>
+          {!ev.hasOrganizer && !selfToken && (
+            <label className="check">
+              <input type="checkbox" checked={asMe} onChange={(e) => setAsMe(e.target.checked)} />
+              {t.addMeToo}
+            </label>
+          )}
         </form>
       )}
 
@@ -162,6 +181,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         {ev.participants.map((n) => (
           <li key={n}>
             {n}
+            {n === selfName && <span className="you-tag">{t.youTag}</span>}
             {links[n] && (
               <button
                 aria-label={`${t.copyLink} ${n}`}
@@ -187,6 +207,12 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                       const { [n]: _drop, ...rest } = cur;
                       return rest;
                     });
+                    if (n === selfName) {
+                      localStorage.removeItem(selfTokenKey(id));
+                      localStorage.removeItem(selfNameKey(id));
+                      setSelfToken(null);
+                      setSelfName(null);
+                    }
                   })
                 }
               >
@@ -214,7 +240,13 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
             {t.activateNow}
           </button>
           <p className="muted small">{t.activateHint}</p>
+          {selfToken && <p className="muted small">{t.excludeHint}</p>}
         </>
+      )}
+      {selfToken && (
+        <a className="ghost" href={`#/t/${selfToken}`}>
+          {t.openMyLink}
+        </a>
       )}
     </section>
   );
