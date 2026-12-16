@@ -661,7 +661,13 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
     return (
       <div className="flex flex-col gap-4">
         {backButton}
-        <Reveal t={t} p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }} />
+        {/* Keyed by activeToken: switching to a groupmate (or back) must always ask to
+            confirm again before showing a name, never reuse whoever last tapped reveal. */}
+        <Reveal
+          key={activeToken}
+          t={t}
+          p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }}
+        />
         {groupPanel}
       </div>
     );
