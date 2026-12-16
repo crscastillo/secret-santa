@@ -3,6 +3,7 @@ import { dict, detectLang, saveLang, type Lang, type Dict } from "./i18n";
 import { draw, encode, decode, type Payload } from "./draw";
 import { Reveal } from "./Reveal";
 import { Join, Admin, TokenReveal, InviteButton, MyEvents } from "./Shared";
+import { cloudEnabled } from "./cloud";
 
 type Screen = "setup" | "result" | "phone" | "links";
 const STORE = "ss-draft";
@@ -133,71 +134,94 @@ function Organizer({ t }: { t: Dict }) {
     );
 
   return (
-    <section className="card">
-      <h1>{t.title}</h1>
-      <p className="muted">{t.tagline}</p>
+    <>
+      <section className="card">
+        <h1>{t.title}</h1>
+        <p className="muted">{t.tagline}</p>
+        <MyEvents t={t} />
+        {cloudEnabled && (
+          <>
+            <div className="opts">
+              <label>
+                {t.eventName}
+                <input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
+              </label>
+              <label>
+                {t.budget}
+                <input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
+              </label>
+            </div>
+            <InviteButton t={t} event={event} budget={budget} primary />
+          </>
+        )}
+      </section>
 
-      <form
-        className="add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <input
-          autoFocus
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={t.addName}
-          aria-label={t.addName}
-          enterKeyHint="done"
-          autoCapitalize="words"
-          maxLength={40}
-        />
-        <button type="submit" disabled={!input.trim()}>
-          {t.add}
+      <section className="card">
+        <h2>{t.localDrawTitle}</h2>
+        <p className="muted">{t.localDrawSub}</p>
+
+        <form
+          className="add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={t.addName}
+            aria-label={t.addName}
+            enterKeyHint="done"
+            autoCapitalize="words"
+            maxLength={40}
+          />
+          <button type="submit" disabled={!input.trim()}>
+            {t.add}
+          </button>
+        </form>
+
+        {names.length > 0 && (
+          <>
+            <div className="count">{t.people(names.length)}</div>
+            <ul className="chips">
+              {names.map((n) => (
+                <li key={n}>
+                  {n}
+                  <button aria-label={`${t.remove} ${n}`} onClick={() => setNames(names.filter((x) => x !== n))}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {!cloudEnabled && (
+          <div className="opts">
+            <label>
+              {t.eventName}
+              <input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
+            </label>
+            <label>
+              {t.budget}
+              <input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
+            </label>
+          </div>
+        )}
+
+        {names.length < 3 && <p className="hint">{t.minPeople}</p>}
+        <button className="primary" disabled={names.length < 3} onClick={doDraw}>
+          {t.draw}
         </button>
-      </form>
-
-      {names.length > 0 && (
-        <>
-          <div className="count">{t.people(names.length)}</div>
-          <ul className="chips">
-            {names.map((n) => (
-              <li key={n}>
-                {n}
-                <button aria-label={`${t.remove} ${n}`} onClick={() => setNames(names.filter((x) => x !== n))}>
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      <div className="opts">
-        <label>
-          {t.eventName}
-          <input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
-        </label>
-        <label>
-          {t.budget}
-          <input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
-        </label>
-      </div>
-
-      {names.length < 3 && <p className="hint">{t.minPeople}</p>}
-      <button className="primary" disabled={names.length < 3} onClick={doDraw}>
-        {t.draw}
-      </button>
-      <InviteButton t={t} event={event} budget={budget} />
-      {names.length > 0 && (
-        <button className="ghost" onClick={() => setNames([])}>
-          {t.clear}
-        </button>
-      )}
-      <MyEvents t={t} />
-    </section>
+        {!cloudEnabled && <InviteButton t={t} event={event} budget={budget} />}
+        {names.length > 0 && (
+          <button className="ghost" onClick={() => setNames([])}>
+            {t.clear}
+          </button>
+        )}
+      </section>
+    </>
   );
 }
 

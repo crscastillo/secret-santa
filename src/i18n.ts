@@ -77,6 +77,9 @@ export const dict = {
     myParties: "Your parties",
     untitled: "Untitled party",
     forget: "Forget",
+    createParty: "Create a party",
+    localDrawTitle: "Quick draw on this device",
+    localDrawSub: "No account, no link — add names and draw right here.",
   },
   es: {
     title: "Amigo Secreto",
@@ -154,6 +157,9 @@ export const dict = {
     myParties: "Tus fiestas",
     untitled: "Fiesta sin nombre",
     forget: "Olvidar",
+    createParty: "Crear una fiesta",
+    localDrawTitle: "Sorteo rápido en este dispositivo",
+    localDrawSub: "Sin cuenta ni enlace: añade nombres y sortea aquí mismo.",
   },
 } as const;
 

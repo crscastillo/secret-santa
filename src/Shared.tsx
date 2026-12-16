@@ -5,7 +5,7 @@ import {
   cloudEnabled, createEvent, getEvent, joinEvent, removePerson, drawEvent, reveal,
   type EventInfo, type Mine,
 } from "./cloud";
-import { listMyEvents, rememberEvent, forgetEvent } from "./myEvents";
+import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
 
 function errText(t: Dict, e: unknown): string {
   const m = e instanceof Error ? e.message : "";
@@ -20,14 +20,14 @@ function errText(t: Dict, e: unknown): string {
 const base = () => `${location.origin}${location.pathname}`;
 
 /** Button on the home screen: creates a shared event and opens the organizer page. */
-export function InviteButton({ t, event, budget }: { t: Dict; event: string; budget: string }) {
+export function InviteButton({ t, event, budget, primary }: { t: Dict; event: string; budget: string; primary?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!cloudEnabled) return null;
   return (
     <>
       <button
-        className="ghost invite"
+        className={primary ? "primary" : "ghost invite"}
         disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -42,7 +42,7 @@ export function InviteButton({ t, event, budget }: { t: Dict; event: string; bud
           }
         }}
       >
-        🔗 {busy ? t.creating : t.invite}
+        {primary ? "🎁" : "🔗"} {busy ? t.creating : primary ? t.createParty : t.invite}
       </button>
       <p className="muted small">{t.inviteHint}</p>
       {err && <p className="hint">{err}</p>}
@@ -161,18 +161,22 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   );
 }
 
-/** Home-screen list of parties this browser created, so admin links aren't lost. */
+/** Home-screen dashboard: parties this browser created or joined. */
 export function MyEvents({ t }: { t: Dict }) {
-  const [events, setEvents] = useState(listMyEvents());
-  if (!cloudEnabled || events.length === 0) return null;
+  const [parties, setParties] = useState<PartyEntry[]>(() => (cloudEnabled ? listMyParties() : []));
+  if (!cloudEnabled || parties.length === 0) return null;
   return (
     <div className="my-events">
       <h2>{t.myParties}</h2>
       <ul className="chips readonly">
-        {events.map((e) => (
-          <li key={e.id}>
-            <a href={`#/a/${e.id}.${e.admin}`}>{e.name || t.untitled}</a>
-            <button aria-label={`${t.forget} ${e.name}`} onClick={() => setEvents((cur) => { forgetEvent(e.id); return cur.filter((x) => x.id !== e.id); })}>
+        {parties.map((p) => (
+          <li key={`${p.role}-${p.id}`}>
+            <span className="role" aria-hidden>{p.role === "admin" ? "👑" : "🙋"}</span>
+            <a href={p.href}>{p.name || t.untitled}</a>
+            <button
+              aria-label={`${t.forget} ${p.name}`}
+              onClick={() => setParties((cur) => { forgetParty(p); return cur.filter((x) => !(x.role === p.role && x.id === p.id)); })}
+            >
               ×
             </button>
           </li>
@@ -218,6 +222,7 @@ export function Join({ t, id }: { t: Dict; id: string }) {
           try {
             const r = await joinEvent(id, name);
             localStorage.setItem(joinKey(id), r.token);
+            rememberJoin(id, r.token, ev.name);
             setToken(r.token);
           } catch (e2) {
             setErr(errText(t, e2));
