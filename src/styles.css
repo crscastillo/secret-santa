@@ -103,3 +103,8 @@ button, .primary, .ghost { font: inherit; cursor: pointer; }
 .paper { border: 0; background: transparent; font-size: 56px; line-height: 1; padding: 4px; transition: transform .15s; }
 .paper:active { transform: scale(.9); }
 .paper:disabled { opacity: .5; }
+.alloc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.alloc-list li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.alloc-giver { font-weight: 700; }
+.alloc-arrow { color: var(--mute); }
+.alloc-receiver { font-weight: 700; color: var(--red-d); margin-left: auto; }

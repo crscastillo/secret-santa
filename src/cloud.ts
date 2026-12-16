@@ -99,6 +99,13 @@ export interface GroupMate {
   token: string;
   picked: boolean;
 }
+export interface Allocation {
+  name: string;
+  groupId: string;
+  isSelf: boolean;
+  receiver: string;
+  picked: boolean;
+}
 
 export async function createEvent(name: string, budget: string): Promise<{ id: string; admin_token: string }> {
   const party: Party = {
@@ -241,6 +248,20 @@ export async function activateEvent(id: string, admin: string): Promise<null> {
   party.activatedAt = new Date().toISOString();
   await putParty(party);
   return null;
+}
+
+/** Organizer-only: every match, so she has a backup if someone loses their link or never opens it. */
+export async function getAllocations(id: string, admin: string): Promise<Allocation[]> {
+  const party = await getParty(id);
+  if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
+  if (party.activatedAt === null) throw new CloudError("not_active");
+  return party.participants.map((p) => ({
+    name: p.name,
+    groupId: p.groupId,
+    isSelf: p.isSelf,
+    receiver: party.participants.find((r) => r.id === p.receiverId)?.name ?? "",
+    picked: p.revealed,
+  }));
 }
 
 async function listPartyIds(): Promise<string[]> {

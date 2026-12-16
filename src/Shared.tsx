@@ -3,7 +3,7 @@ import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
   cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, activateEvent, reveal, pickPaper,
-  myGroup, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo,
+  myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
 
@@ -65,9 +65,9 @@ function useEvent(id: string, poll = false) {
 }
 
 /** Clusters participants by who added them together, labeled by the group's own player (or the organizer). */
-function groupParticipants(t: Dict, participants: ParticipantInfo[]) {
+function groupParticipants<T extends ParticipantInfo>(t: Dict, participants: T[]) {
   const order: string[] = [];
-  const byGroup = new Map<string, ParticipantInfo[]>();
+  const byGroup = new Map<string, T[]>();
   for (const p of participants) {
     if (!byGroup.has(p.groupId)) {
       byGroup.set(p.groupId, []);
@@ -278,6 +278,63 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
           {t.openMyLink}
         </a>
       )}
+      {ev.active && (
+        <a className="ghost" href={`#/m/${id}.${admin}`}>
+          {t.reviewMatches}
+        </a>
+      )}
+    </section>
+  );
+}
+
+/** Organizer-only: every match, grouped the same way as the participant list, as a backup
+ * in case someone loses their link or never opens it. */
+export function Matches({ t, id, admin }: { t: Dict; id: string; admin: string }) {
+  const [list, setList] = useState<Allocation[] | null | undefined>(undefined);
+  const [notActive, setNotActive] = useState(false);
+
+  useEffect(() => {
+    getAllocations(id, admin)
+      .then((r) => setList(r))
+      .catch((e) => {
+        if (e instanceof Error && e.message === "not_active") setNotActive(true);
+        setList(null);
+      });
+  }, [id, admin]);
+
+  if (list === undefined) return <section className="card center"><div className="big">🎁</div></section>;
+  if (notActive)
+    return (
+      <section className="card center">
+        <div className="big">⏳</div>
+        <h1>{t.matchesTitle}</h1>
+        <p className="muted">{t.matchesNotActive}</p>
+        <a className="primary" href={`#/a/${id}.${admin}`}>{t.backToAdmin}</a>
+      </section>
+    );
+  if (list === null) return <NotFound t={t} />;
+
+  const groups = groupParticipants(t, list);
+  return (
+    <section className="card">
+      <h1>{t.matchesTitle}</h1>
+      <p className="muted">{t.matchesSub}</p>
+      {groups.map((g) => (
+        <div className="group-block" key={g.groupId}>
+          {groups.length > 1 && <div className="subhead">{g.label}</div>}
+          <ul className="alloc-list">
+            {g.members.map((m) => (
+              <li key={m.name}>
+                <span className="alloc-giver">{m.name}</span>
+                <span className="alloc-arrow">→</span>
+                <span className="alloc-receiver">{m.receiver}</span>
+                {m.picked && <span className="you-tag">✓</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <a className="ghost" href={`#/a/${id}.${admin}`}>{t.backToAdmin}</a>
     </section>
   );
 }

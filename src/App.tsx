@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { dict, detectLang, saveLang, type Lang, type Dict } from "./i18n";
 import { draw, encode, decode, type Payload } from "./draw";
 import { Reveal } from "./Reveal";
-import { Join, Admin, TokenReveal, InviteButton, MyEvents } from "./Shared";
+import { Join, Admin, Matches, TokenReveal, InviteButton, MyEvents } from "./Shared";
 import { cloudEnabled } from "./cloud";
 
 type Screen = "setup" | "result" | "phone" | "links";
@@ -13,6 +13,7 @@ type Route =
   | { k: "local"; p: Payload | null }
   | { k: "join"; id: string }
   | { k: "admin"; id: string; admin: string }
+  | { k: "matches"; id: string; admin: string }
   | { k: "token"; token: string };
 
 function readRoute(): Route {
@@ -23,6 +24,8 @@ function readRoute(): Route {
   if (m) return { k: "join", id: m[1] };
   m = h.match(/^#\/a\/([\w-]+)\.([\w-]+)$/);
   if (m) return { k: "admin", id: m[1], admin: m[2] };
+  m = h.match(/^#\/m\/([\w-]+)\.([\w-]+)$/);
+  if (m) return { k: "matches", id: m[1], admin: m[2] };
   m = h.match(/^#\/t\/([\w-]+)$/);
   if (m) return { k: "token", token: m[1] };
   return { k: "home" };
@@ -55,6 +58,7 @@ export default function App() {
         {route.k === "local" && <Reveal t={t} p={route.p} />}
         {route.k === "join" && <Join t={t} id={route.id} />}
         {route.k === "admin" && <Admin t={t} id={route.id} admin={route.admin} />}
+        {route.k === "matches" && <Matches t={t} id={route.id} admin={route.admin} />}
         {route.k === "token" && <TokenReveal t={t} token={route.token} />}
       </main>
       <Snow />
