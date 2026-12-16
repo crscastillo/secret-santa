@@ -3,7 +3,7 @@ import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
   cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, activateEvent, reveal, pickPaper,
-  type EventInfo, type Mine,
+  myGroup, type EventInfo, type Mine, type GroupMate,
 } from "./cloud";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
 
@@ -348,125 +348,180 @@ export function Join({ t, id }: { t: Dict; id: string }) {
   );
 }
 
-/** Shows a participant's match from their private token: wait for activation, pick a paper, then reveal. */
+/** Lists groupmates so one phone can be passed around them, instead of needing separate links. */
+function GroupPanel({
+  t, group, onPick, onCopy, copiedToken,
+}: {
+  t: Dict;
+  group: GroupMate[];
+  onPick: (tok: string) => void;
+  onCopy: (tok: string) => void;
+  copiedToken: string | null;
+}) {
+  if (group.length === 0) return null;
+  return (
+    <section className="card">
+      <h2 className="subhead">{t.yourGroupTitle}</h2>
+      <ul className="chips readonly">
+        {group.map((m) => (
+          <li key={m.token}>
+            {m.name}
+            {m.picked ? (
+              <span className="you-tag">✓</span>
+            ) : (
+              <button className="text" onClick={() => onPick(m.token)}>{t.pickForThem}</button>
+            )}
+            <button aria-label={`${t.copyLink} ${m.name}`} onClick={() => onCopy(m.token)}>
+              {copiedToken === m.token ? "✓" : "🔗"}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">{t.passPhoneHint}</p>
+    </section>
+  );
+}
+
+/** Shows a participant's match from their private token: wait for activation, pick a paper, then reveal.
+ * If she added groupmates without a phone (or was added herself), the same phone can be
+ * passed to each of them in turn via the group panel below. */
 export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fromJoin?: boolean }) {
+  const [activeToken, setActiveToken] = useState(token);
   const [me, setMe] = useState<Mine | null | undefined>(undefined);
+  const [group, setGroup] = useState<GroupMate[]>([]);
   const [picking, setPicking] = useState(false);
   const [err, setErr] = useState("");
   const [showAddGroup, setShowAddGroup] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [groupBusy, setGroupBusy] = useState(false);
-  const [groupLinks, setGroupLinks] = useState<Record<string, string>>({});
-  const [copiedGroupName, setCopiedGroupName] = useState<string | null>(null);
-  const load = useCallback(() => reveal(token).then(setMe).catch(() => setMe((c) => (c === undefined ? null : c))), [token]);
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    reveal(activeToken).then(setMe).catch(() => setMe((c) => (c === undefined ? null : c)));
+    myGroup(activeToken).then(setGroup).catch(() => {});
+  }, [activeToken]);
   useEffect(() => {
+    setMe(undefined);
     load();
   }, [load]);
+
+  const copyLink = async (tok: string) => {
+    try {
+      await navigator.clipboard.writeText(`${base()}#/t/${tok}`);
+      setCopiedToken(tok);
+      setTimeout(() => setCopiedToken((c) => (c === tok ? null : c)), 1800);
+    } catch {}
+  };
 
   if (me === undefined) return <section className="card center"><div className="big">🎁</div></section>;
   if (me === null) return <Reveal t={t} p={null} />;
 
+  const switchedAway = activeToken !== token;
+  const backButton = switchedAway && (
+    <button className="ghost link center" onClick={() => setActiveToken(token)}>
+      {t.backToMine}
+    </button>
+  );
+  const groupPanel = (
+    <GroupPanel t={t} group={group} onPick={setActiveToken} onCopy={copyLink} copiedToken={copiedToken} />
+  );
+
   if (me.picked && me.receiver)
-    return <Reveal t={t} p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }} />;
+    return (
+      <>
+        {backButton}
+        <Reveal t={t} p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }} />
+        {groupPanel}
+      </>
+    );
 
   if (!me.active)
     return (
-      <section className="card center">
-        <div className="big">⏳</div>
-        <h1>{t.joinedTitle(me.giver)}</h1>
-        {me.event && <div className="progress">{me.event}</div>}
-        <p className="muted">{t.waitingActivate}</p>
-        {fromJoin && <p className="pill">{t.keepPage}</p>}
-        <button className="primary" onClick={load}>{t.refresh}</button>
+      <>
+        <section className="card center">
+          <div className="big">⏳</div>
+          <h1>{t.joinedTitle(me.giver)}</h1>
+          {me.event && <div className="progress">{me.event}</div>}
+          <p className="muted">{t.waitingActivate}</p>
+          {fromJoin && <p className="pill">{t.keepPage}</p>}
+          <button className="primary" onClick={load}>{t.refresh}</button>
 
-        {!showAddGroup ? (
-          <button className="ghost link center" onClick={() => setShowAddGroup(true)}>
-            {t.addGroupToggle}
-          </button>
-        ) : (
-          <>
-            <form
-              className="add"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!groupName.trim()) return;
-                const n = groupName.trim();
-                setGroupBusy(true);
-                setErr("");
-                try {
-                  const r = await addToGroup(me.eventId, token, n);
-                  setGroupLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${r.token}` }));
-                  setGroupName("");
-                } catch (e2) {
-                  setErr(errText(t, e2));
-                }
-                setGroupBusy(false);
-              }}
-            >
-              <input
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                placeholder={t.addPersonName}
-                aria-label={t.addPersonName}
-                autoCapitalize="words"
-                maxLength={40}
-              />
-              <button type="submit" disabled={groupBusy || !groupName.trim()}>{t.add}</button>
-            </form>
-            {Object.entries(groupLinks).map(([n, link]) => (
-              <p key={n} className="muted small">
-                {n}{" "}
-                <button
-                  aria-label={`${t.copyLink} ${n}`}
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(link);
-                      setCopiedGroupName(n);
-                      setTimeout(() => setCopiedGroupName((c) => (c === n ? null : c)), 1800);
-                    } catch {}
-                  }}
-                >
-                  {copiedGroupName === n ? "✓" : "🔗"}
-                </button>
-              </p>
-            ))}
-            {Object.keys(groupLinks).length > 0 && <p className="muted small">{t.manualLinkHint}</p>}
-            <p className="muted small">{t.excludeHint}</p>
-          </>
-        )}
-        {err && <p className="hint">{err}</p>}
-      </section>
+          {!showAddGroup ? (
+            <button className="ghost link center" onClick={() => setShowAddGroup(true)}>
+              {t.addGroupToggle}
+            </button>
+          ) : (
+            <>
+              <form
+                className="add"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!groupName.trim()) return;
+                  const n = groupName.trim();
+                  setGroupBusy(true);
+                  setErr("");
+                  try {
+                    await addToGroup(me.eventId, activeToken, n);
+                    setGroupName("");
+                    await load();
+                  } catch (e2) {
+                    setErr(errText(t, e2));
+                  }
+                  setGroupBusy(false);
+                }}
+              >
+                <input
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  placeholder={t.addPersonName}
+                  aria-label={t.addPersonName}
+                  autoCapitalize="words"
+                  maxLength={40}
+                />
+                <button type="submit" disabled={groupBusy || !groupName.trim()}>{t.add}</button>
+              </form>
+              <p className="muted small">{t.excludeHint}</p>
+            </>
+          )}
+          {err && <p className="hint">{err}</p>}
+        </section>
+        {groupPanel}
+      </>
     );
 
   return (
-    <section className="card center">
-      <h1>{t.pickTitle(me.giver)}</h1>
-      {me.event && <div className="progress">{me.event}</div>}
-      <p className="muted">{t.pickPrompt}</p>
-      <div className="papers">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <button
-            key={i}
-            className="paper"
-            disabled={picking}
-            aria-label={t.pickButton}
-            onClick={async () => {
-              setPicking(true);
-              setErr("");
-              try {
-                await pickPaper(token);
-                await load();
-              } catch (e) {
-                setErr(errText(t, e));
-              }
-              setPicking(false);
-            }}
-          >
-            🎴
-          </button>
-        ))}
-      </div>
-      {err && <p className="hint">{err}</p>}
-    </section>
+    <>
+      {backButton}
+      <section className="card center">
+        <h1>{t.pickTitle(me.giver)}</h1>
+        {me.event && <div className="progress">{me.event}</div>}
+        <p className="muted">{t.pickPrompt}</p>
+        <div className="papers">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <button
+              key={i}
+              className="paper"
+              disabled={picking}
+              aria-label={t.pickButton}
+              onClick={async () => {
+                setPicking(true);
+                setErr("");
+                try {
+                  await pickPaper(activeToken);
+                  await load();
+                } catch (e) {
+                  setErr(errText(t, e));
+                }
+                setPicking(false);
+              }}
+            >
+              🎴
+            </button>
+          ))}
+        </div>
+        {err && <p className="hint">{err}</p>}
+      </section>
+      {groupPanel}
+    </>
   );
 }

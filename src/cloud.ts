@@ -87,6 +87,11 @@ export interface Mine {
   picked: boolean;
   receiver: string | null;
 }
+export interface GroupMate {
+  name: string;
+  token: string;
+  picked: boolean;
+}
 
 export async function createEvent(name: string, budget: string): Promise<{ id: string; admin_token: string }> {
   const party: Party = {
@@ -249,6 +254,23 @@ export async function reveal(token: string): Promise<Mine | null> {
     };
   }
   return null;
+}
+
+/**
+ * Everyone else sharing my group (people I — or whoever added me — typed in together),
+ * so one phone can be passed around them in turn instead of needing separate links.
+ */
+export async function myGroup(token: string): Promise<GroupMate[]> {
+  const ids = await listPartyIds();
+  for (const id of ids) {
+    const party = await getParty(id);
+    const me = party?.participants.find((p) => p.token === token);
+    if (!party || !me) continue;
+    return party.participants
+      .filter((p) => p.groupId === me.groupId && p.id !== me.id)
+      .map((p) => ({ name: p.name, token: p.token, picked: p.revealed }));
+  }
+  return [];
 }
 
 /** Reveal my already-drawn match. Idempotent — picking again just re-shows the same result. */
