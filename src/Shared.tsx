@@ -590,9 +590,9 @@ function GroupPanel({
                 right={
                   <>
                     {m.picked ? (
-                      <Badge variant="secondary" className="h-8 px-3">
-                        <Check className="h-3.5 w-3.5" />
-                      </Badge>
+                      <Button size="xs" variant="secondary" onClick={() => onPick(m.token)}>
+                        <Check className="h-3.5 w-3.5" /> {t.openForThem}
+                      </Button>
                     ) : (
                       <Button size="xs" variant="secondary" onClick={() => onPick(m.token)}>
                         {t.pickForThem}
