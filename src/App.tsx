@@ -4,6 +4,11 @@ import { draw, encode, decode, type Payload } from "./draw";
 import { Reveal } from "./Reveal";
 import { Join, Admin, Matches, TokenReveal, InviteButton, MyEvents } from "./Shared";
 import { cloudEnabled } from "./cloud";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 type Screen = "setup" | "result" | "phone" | "links";
 const STORE = "ss-draft";
@@ -44,23 +49,33 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app">
-      <header>
-        <a className="brand" href="#/" onClick={() => setRoute({ k: "home" })}>
-          🎅 {t.title}
-        </a>
-        <button className="lang" onClick={() => setLang(lang === "en" ? "es" : "en")}>
-          {t.lang}
-        </button>
-      </header>
-      <main>
-        {route.k === "home" && <Organizer t={t} />}
-        {route.k === "local" && <Reveal t={t} p={route.p} />}
-        {route.k === "join" && <Join t={t} id={route.id} />}
-        {route.k === "admin" && <Admin t={t} id={route.id} admin={route.admin} />}
-        {route.k === "matches" && <Matches t={t} id={route.id} admin={route.admin} />}
-        {route.k === "token" && <TokenReveal t={t} token={route.token} />}
-      </main>
+    <div className="relative isolate min-h-dvh bg-gradient-to-b from-primary via-primary to-muted bg-fixed">
+      <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-[280px] opacity-50" aria-hidden />
+      <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-4 pb-10" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+        <header className="flex h-16 items-center justify-between">
+          <a
+            className="flex items-center gap-1.5 text-xl font-extrabold text-primary-foreground drop-shadow-sm"
+            href="#/"
+            onClick={() => setRoute({ k: "home" })}
+          >
+            🎅 {t.title}
+          </a>
+          <button
+            className="rounded-full bg-white/20 px-3.5 py-2 text-sm font-bold text-primary-foreground backdrop-blur transition hover:bg-white/30 active:scale-95"
+            onClick={() => setLang(lang === "en" ? "es" : "en")}
+          >
+            {t.lang}
+          </button>
+        </header>
+        <main className="flex flex-1 flex-col gap-5">
+          {route.k === "home" && <Organizer t={t} />}
+          {route.k === "local" && <Reveal t={t} p={route.p} />}
+          {route.k === "join" && <Join t={t} id={route.id} />}
+          {route.k === "admin" && <Admin t={t} id={route.id} admin={route.admin} />}
+          {route.k === "matches" && <Matches t={t} id={route.id} admin={route.admin} />}
+          {route.k === "token" && <TokenReveal t={t} token={route.token} />}
+        </main>
+      </div>
       <Snow />
     </div>
   );
@@ -114,125 +129,158 @@ function Organizer({ t }: { t: Dict }) {
 
   if (screen === "result")
     return (
-      <section className="card">
-        <h1>{t.resultTitle}</h1>
-        <p className="muted">{t.resultSub}</p>
-        <button className="choice" onClick={() => setScreen("phone")}>
-          <span className="ico">📱</span>
-          <span>
-            <b>{t.modePhone}</b>
-            <small>{t.modePhoneSub}</small>
-          </span>
-        </button>
-        <button className="choice" onClick={() => setScreen("links")}>
-          <span className="ico">🔗</span>
-          <span>
-            <b>{t.modeLinks}</b>
-            <small>{t.modeLinksSub}</small>
-          </span>
-        </button>
-        <div className="row">
-          <button className="ghost" onClick={() => setScreen("setup")}>← {t.back}</button>
-          <button className="ghost" onClick={doDraw}>🔄 {t.redraw}</button>
-        </div>
-      </section>
+      <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <CardHeader>
+          <CardTitle>{t.resultTitle}</CardTitle>
+          <CardDescription>{t.resultSub}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ChoiceButton icon="📱" title={t.modePhone} subtitle={t.modePhoneSub} onClick={() => setScreen("phone")} />
+          <ChoiceButton icon="🔗" title={t.modeLinks} subtitle={t.modeLinksSub} onClick={() => setScreen("links")} />
+          <div className="flex justify-between pt-2">
+            <Button variant="ghost" onClick={() => setScreen("setup")}>← {t.back}</Button>
+            <Button variant="ghost" onClick={doDraw}>🔄 {t.redraw}</Button>
+          </div>
+        </CardContent>
+      </Card>
     );
 
   return (
     <>
-      <section className="card">
-        <h1>{t.title}</h1>
-        <p className="muted">{t.tagline}</p>
-        {cloudEnabled && (
-          <>
-            <MyEvents t={t} />
-            <h2 className="subhead">{t.startParty}</h2>
-            <div className="opts">
-              <label>
-                {t.eventName}
-                <input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
-              </label>
-              <label>
-                {t.budget}
-                <input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
-              </label>
-            </div>
-            <InviteButton t={t} event={event} budget={budget} primary />
-            <button className="ghost link center" onClick={() => setShowLocal((v) => !v)}>
-              {showLocal ? `← ${t.back}` : t.quickDrawToggle}
-            </button>
-          </>
-        )}
-      </section>
+      <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <CardHeader>
+          <CardTitle className="text-3xl">{t.title}</CardTitle>
+          <CardDescription className="text-base">{t.tagline}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {cloudEnabled && (
+            <>
+              <MyEvents t={t} />
+              <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.startParty}</h2>
+              <div className="grid gap-3">
+                <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                  {t.eventName}
+                  <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                  {t.budget}
+                  <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
+                </label>
+              </div>
+              <InviteButton t={t} event={event} budget={budget} primary />
+              <Button variant="link" className="mx-auto" onClick={() => setShowLocal((v) => !v)}>
+                {showLocal ? `← ${t.back}` : t.quickDrawToggle}
+              </Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       {showLocal && (
-      <section className="card">
-        <h2>{t.localDrawTitle}</h2>
-        <p className="muted">{t.localDrawSub}</p>
+        <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+          <CardHeader>
+            <CardTitle className="text-xl">{t.localDrawTitle}</CardTitle>
+            <CardDescription>{t.localDrawSub}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                add();
+              }}
+            >
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={t.addName}
+                aria-label={t.addName}
+                enterKeyHint="done"
+                autoCapitalize="words"
+                maxLength={40}
+                className="flex-1"
+              />
+              <Button type="submit" variant="secondary" disabled={!input.trim()}>
+                {t.add}
+              </Button>
+            </form>
 
-        <form
-          className="add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={t.addName}
-            aria-label={t.addName}
-            enterKeyHint="done"
-            autoCapitalize="words"
-            maxLength={40}
-          />
-          <button type="submit" disabled={!input.trim()}>
-            {t.add}
-          </button>
-        </form>
+            {names.length > 0 && (
+              <>
+                <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                  {t.people(names.length)}
+                </div>
+                <ul className="flex flex-wrap gap-2">
+                  {names.map((n) => (
+                    <li key={n}>
+                      <Badge variant="secondary" className="py-1.5 pl-1 pr-1.5">
+                        <span className="pl-2">{n}</span>
+                        <button
+                          aria-label={`${t.remove} ${n}`}
+                          className="grid h-6 w-6 place-items-center rounded-full text-base leading-none text-secondary transition hover:bg-secondary/20"
+                          onClick={() => setNames(names.filter((x) => x !== n))}
+                        >
+                          ×
+                        </button>
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
-        {names.length > 0 && (
-          <>
-            <div className="count">{t.people(names.length)}</div>
-            <ul className="chips">
-              {names.map((n) => (
-                <li key={n}>
-                  {n}
-                  <button aria-label={`${t.remove} ${n}`} onClick={() => setNames(names.filter((x) => x !== n))}>
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+            {!cloudEnabled && (
+              <div className="grid gap-3">
+                <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                  {t.eventName}
+                  <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
+                </label>
+                <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                  {t.budget}
+                  <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
+                </label>
+              </div>
+            )}
 
-        {!cloudEnabled && (
-          <div className="opts">
-            <label>
-              {t.eventName}
-              <input value={event} onChange={(e) => setEvent(e.target.value)} placeholder={t.eventPlaceholder} maxLength={50} />
-            </label>
-            <label>
-              {t.budget}
-              <input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
-            </label>
-          </div>
-        )}
-
-        {names.length < 3 && <p className="hint">{t.minPeople}</p>}
-        <button className="primary" disabled={names.length < 3} onClick={doDraw}>
-          {t.draw}
-        </button>
-        {!cloudEnabled && <InviteButton t={t} event={event} budget={budget} />}
-        {names.length > 0 && (
-          <button className="ghost" onClick={() => setNames([])}>
-            {t.clear}
-          </button>
-        )}
-      </section>
+            {names.length < 3 && <p className="text-sm font-semibold text-destructive">{t.minPeople}</p>}
+            <Button size="lg" disabled={names.length < 3} onClick={doDraw}>
+              {t.draw}
+            </Button>
+            {!cloudEnabled && <InviteButton t={t} event={event} budget={budget} />}
+            {names.length > 0 && (
+              <Button variant="ghost" onClick={() => setNames([])}>
+                {t.clear}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
       )}
     </>
+  );
+}
+
+function ChoiceButton({
+  icon,
+  title,
+  subtitle,
+  onClick,
+}: {
+  icon: string;
+  title: string;
+  subtitle: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex w-full items-center gap-4 rounded-2xl border-2 border-border bg-card p-4 text-left transition hover:border-primary/40 hover:bg-muted active:scale-[.98]"
+    >
+      <span className="text-3xl">{icon}</span>
+      <span>
+        <b className="block text-lg">{title}</b>
+        <small className="block text-sm text-muted-foreground">{subtitle}</small>
+      </span>
+    </button>
   );
 }
 
@@ -255,59 +303,65 @@ function PhoneMode({
 
   if (i >= names.length)
     return (
-      <section className="card center">
-        <div className="big">🎉</div>
-        <h1>{t.done}</h1>
-        <p className="muted">{t.doneSub}</p>
-        <button className="primary" onClick={onDone}>
-          {t.back}
-        </button>
-      </section>
+      <Card className="animate-in fade-in zoom-in-95 duration-300">
+        <CardContent className="items-center py-10 text-center">
+          <div className="text-6xl">🎉</div>
+          <h1 className="text-2xl font-extrabold">{t.done}</h1>
+          <p className="text-muted-foreground">{t.doneSub}</p>
+          <Button className="w-full" onClick={onDone}>{t.back}</Button>
+        </CardContent>
+      </Card>
     );
 
   const name = names[i];
   const next = names[i + 1];
 
   return (
-    <section className="card center">
-      <div className="progress">
-        {i + 1} / {names.length}
-      </div>
-      {!ready ? (
-        <>
-          <h1>{t.passTitle(name)}</h1>
-          <p className="muted">{t.passHint}</p>
-          <button className="primary" onClick={() => setReady(true)}>
-            {t.imReady}
-            {name}
-          </button>
-        </>
-      ) : !shown ? (
-        <>
-          <h1>{t.hello(name)}</h1>
-          <button className="gift" onClick={() => setShown(true)} aria-label={t.tapReveal}>
-            🎁
-          </button>
-          <p className="muted">{t.tapReveal}</p>
-        </>
-      ) : (
-        <>
-          <p className="muted">{t.youGot}</p>
-          <div className="target">{pairs[name]}</div>
-          <p className="muted">{t.keepSecret}</p>
-          <button
-            className="primary"
-            onClick={() => {
-              setShown(false);
-              setReady(false);
-              setI(i + 1);
-            }}
-          >
-            {next ? t.next(next) : t.hide}
-          </button>
-        </>
-      )}
-    </section>
+    <Card>
+      <CardContent className="items-center py-8 text-center">
+        <span className="rounded-full bg-secondary/10 px-4 py-1 text-sm font-bold text-secondary">
+          {i + 1} / {names.length}
+        </span>
+        {!ready ? (
+          <>
+            <h1 className="text-2xl font-extrabold">{t.passTitle(name)}</h1>
+            <p className="text-muted-foreground">{t.passHint}</p>
+            <Button className="w-full" onClick={() => setReady(true)}>
+              {t.imReady}
+              {name}
+            </Button>
+          </>
+        ) : !shown ? (
+          <>
+            <h1 className="text-2xl font-extrabold">{t.hello(name)}</h1>
+            <button
+              onClick={() => setShown(true)}
+              aria-label={t.tapReveal}
+              className="animate-wiggle text-[110px] leading-none transition-transform hover:scale-110 active:scale-95"
+            >
+              🎁
+            </button>
+            <p className="text-muted-foreground">{t.tapReveal}</p>
+          </>
+        ) : (
+          <>
+            <p className="text-muted-foreground">{t.youGot}</p>
+            <div className="animate-pop break-words text-4xl font-black text-primary">{pairs[name]}</div>
+            <p className="text-muted-foreground">{t.keepSecret}</p>
+            <Button
+              className="w-full"
+              onClick={() => {
+                setShown(false);
+                setReady(false);
+                setI(i + 1);
+              }}
+            >
+              {next ? t.next(next) : t.hide}
+            </Button>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -359,56 +413,63 @@ function Links({
   };
 
   return (
-    <section className="card">
-      <h1>{t.modeLinks}</h1>
-      <p className="hint">⚠️ {t.shareWarn}</p>
-      <ul className="links">
-        {names.map((n) => (
-          <li key={n}>
-            <span className="who">{t.shareFor(n)}</span>
-            <div className="acts">
-              <button className="primary sm" onClick={() => share(n)}>
-                {t.share}
-              </button>
-              <button className="ghost sm" onClick={() => copy(n)}>
-                {copied === n ? t.copied : t.copy}
-              </button>
-              <a
-                className="ghost sm"
-                target="_blank"
-                rel="noreferrer"
-                href={`https://wa.me/?text=${encodeURIComponent(`${text(n)} ${link(n)}`)}`}
-              >
-                {t.whatsapp}
-              </a>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <button className="ghost" onClick={onBack}>
-        ← {t.back}
-      </button>
-    </section>
+    <Card>
+      <CardHeader>
+        <CardTitle>{t.modeLinks}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="rounded-xl bg-accent/15 px-3 py-2.5 text-sm font-medium text-accent-foreground">
+          ⚠️ {t.shareWarn}
+        </p>
+        <ul className="grid gap-3">
+          {names.map((n) => (
+            <li key={n} className="grid gap-2.5 rounded-2xl border border-border p-3.5">
+              <span className="font-bold">{t.shareFor(n)}</span>
+              <div className="flex gap-2">
+                <Button size="sm" className="flex-1" onClick={() => share(n)}>
+                  {t.share}
+                </Button>
+                <Button size="sm" variant="outline" className="flex-1" onClick={() => copy(n)}>
+                  {copied === n ? t.copied : t.copy}
+                </Button>
+                <Button size="sm" variant="outline" className="flex-1" asChild>
+                  <a target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${text(n)} ${link(n)}`)}`}>
+                    {t.whatsapp}
+                  </a>
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Button variant="ghost" onClick={onBack}>← {t.back}</Button>
+      </CardContent>
+    </Card>
   );
 }
 
 function Snow() {
   const flakes = useMemo(
     () =>
-      Array.from({ length: 14 }, (_, i) => ({
-        left: (i * 73) % 100,
+      Array.from({ length: 16 }, (_, i) => ({
+        left: (i * 61) % 100,
         delay: (i * 1.3) % 9,
         dur: 9 + ((i * 7) % 8),
-        size: 10 + ((i * 5) % 12),
+        size: 14 + ((i * 5) % 18),
       })),
     []
   );
   return (
-    <div className="snow" aria-hidden>
+    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden>
       {flakes.map((f, i) => (
         <span
           key={i}
-          style={{ left: `${f.left}%`, animationDelay: `-${f.delay}s`, animationDuration: `${f.dur}s`, fontSize: f.size }}
+          className={cn("absolute -top-8 animate-fall text-white/85 drop-shadow")}
+          style={{
+            left: `${f.left}%`,
+            animationDelay: `-${f.delay}s`,
+            animationDuration: `${f.dur}s`,
+            fontSize: f.size,
+          }}
         >
           ❄
         </span>

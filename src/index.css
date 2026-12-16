@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222 25% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 25% 15%;
+    --primary: 350 74% 42%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 152 45% 24%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 350 30% 96%;
+    --muted-foreground: 222 10% 46%;
+    --accent: 45 93% 58%;
+    --accent-foreground: 30 50% 15%;
+    --destructive: 0 72% 42%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 350 25% 90%;
+    --input: 350 25% 88%;
+    --ring: 350 74% 42%;
+    --radius: 1.1rem;
+  }
+
+  * {
+    @apply border-border;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    @apply m-0;
+  }
+
+  body {
+    @apply min-h-dvh bg-background text-foreground antialiased;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .bg-grid {
+    background-image: radial-gradient(hsl(var(--primary-foreground) / 0.12) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .shimmer-text {
+    background: linear-gradient(110deg, currentColor 40%, hsl(var(--accent)) 50%, currentColor 60%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

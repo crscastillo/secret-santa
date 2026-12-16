@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Check, Copy, Link2, X } from "lucide-react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
@@ -6,6 +7,12 @@ import {
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
 
 function errText(t: Dict, e: unknown): string {
   const m = e instanceof Error ? e.message : "";
@@ -21,47 +28,55 @@ const base = () => `${location.origin}${location.pathname}`;
 const selfTokenKey = (id: string) => `ss-self-${id}`;
 const selfNameKey = (id: string) => `ss-self-name-${id}`;
 
-/** Button on the home screen: creates a shared event and opens the organizer page. */
-export function InviteButton({ t, event, budget, primary }: { t: Dict; event: string; budget: string; primary?: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  if (!cloudEnabled) return null;
+function Loading() {
   return (
-    <>
-      <button
-        className={primary ? "primary" : "ghost invite"}
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setErr("");
-          try {
-            const r = await createEvent(event, budget);
-            rememberEvent(r.id, r.admin_token, event.trim());
-            location.hash = `#/a/${r.id}.${r.admin_token}`;
-          } catch (e) {
-            setErr(errText(t, e));
-            setBusy(false);
-          }
-        }}
-      >
-        {primary ? "🎁" : "🔗"} {busy ? t.creating : primary ? t.createParty : t.invite}
-      </button>
-      <p className="muted small">{t.inviteHint}</p>
-      {err && <p className="hint">{err}</p>}
-    </>
+    <Card>
+      <CardContent className="items-center py-14">
+        <div className="animate-bounce text-6xl">🎁</div>
+      </CardContent>
+    </Card>
   );
 }
 
-function useEvent(id: string, poll = false) {
-  const [ev, setEv] = useState<EventInfo | null | undefined>(undefined);
-  const load = useCallback(() => getEvent(id).then(setEv).catch(() => setEv((c) => (c === undefined ? null : c))), [id]);
-  useEffect(() => {
-    load();
-    if (!poll) return;
-    const i = setInterval(load, 5000);
-    return () => clearInterval(i);
-  }, [load, poll]);
-  return { ev, load };
+/** Small round action button used next to a person's name (copy link, remove, pick for them). */
+function IconAction({
+  onClick,
+  label,
+  variant = "ghost",
+  children,
+}: {
+  onClick: () => void;
+  label: string;
+  variant?: "ghost" | "danger";
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "grid h-8 w-8 shrink-0 place-items-center rounded-full transition active:scale-90",
+        variant === "danger"
+          ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          : "text-secondary hover:bg-secondary/10"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A single person row: avatar, name, optional tag, and a right-aligned action slot. */
+function PersonRow({ name, tag, right }: { name: string; tag?: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm shadow-black/[.02]">
+      <Avatar name={name} className="h-9 w-9 text-sm" />
+      <span className="flex-1 truncate font-semibold">{name}</span>
+      {tag}
+      {right && <div className="flex items-center gap-0.5">{right}</div>}
+    </div>
+  );
 }
 
 /** Clusters participants by who added them together, labeled by the group's own player (or the organizer). */
@@ -83,14 +98,92 @@ function groupParticipants<T extends ParticipantInfo>(t: Dict, participants: T[]
   });
 }
 
+/** Renders a groupParticipants() result as labeled clusters (no label at all when there's only one group). */
+function GroupedList<T extends ParticipantInfo>({
+  t,
+  groups,
+  renderItem,
+  keyFor,
+}: {
+  t: Dict;
+  groups: ReturnType<typeof groupParticipants<T>>;
+  renderItem: (p: T) => ReactNode;
+  keyFor: (p: T) => string;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      {groups.map((g) => (
+        <div key={g.groupId} className="flex flex-col gap-2">
+          {groups.length > 1 && (
+            <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{g.label}</div>
+          )}
+          <ul className="flex flex-col gap-2">
+            {g.members.map((p) => (
+              <li key={keyFor(p)}>{renderItem(p)}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function NotFound({ t }: { t: Dict }) {
   return (
-    <section className="card center">
-      <div className="big">🤔</div>
-      <h1>{t.errNotFound}</h1>
-      <a className="primary" href="#/">{t.home}</a>
-    </section>
+    <Card>
+      <CardContent className="items-center py-10 text-center">
+        <div className="text-6xl">🤔</div>
+        <h1 className="text-2xl font-extrabold">{t.errNotFound}</h1>
+        <Button asChild className="w-full">
+          <a href="#/">{t.home}</a>
+        </Button>
+      </CardContent>
+    </Card>
   );
+}
+
+/** Button on the home screen: creates a shared event and opens the organizer page. */
+export function InviteButton({ t, event, budget, primary }: { t: Dict; event: string; budget: string; primary?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!cloudEnabled) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        size="lg"
+        variant={primary ? "default" : "outline"}
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setErr("");
+          try {
+            const r = await createEvent(event, budget);
+            rememberEvent(r.id, r.admin_token, event.trim());
+            location.hash = `#/a/${r.id}.${r.admin_token}`;
+          } catch (e) {
+            setErr(errText(t, e));
+            setBusy(false);
+          }
+        }}
+      >
+        {primary ? "🎁" : "🔗"} {busy ? t.creating : primary ? t.createParty : t.invite}
+      </Button>
+      <p className="text-center text-sm text-muted-foreground">{t.inviteHint}</p>
+      {err && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
+    </div>
+  );
+}
+
+function useEvent(id: string, poll = false) {
+  const [ev, setEv] = useState<EventInfo | null | undefined>(undefined);
+  const load = useCallback(() => getEvent(id).then(setEv).catch(() => setEv((c) => (c === undefined ? null : c))), [id]);
+  useEffect(() => {
+    load();
+    if (!poll) return;
+    const i = setInterval(load, 5000);
+    return () => clearInterval(i);
+  }, [load, poll]);
+  return { ev, load };
 }
 
 /** Organizer page: share invite link, watch people join, draw. */
@@ -107,7 +200,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   const [selfName, setSelfName] = useState(() => localStorage.getItem(selfNameKey(id)));
   const url = `${base()}#/e/${id}`;
 
-  if (ev === undefined) return <section className="card center"><div className="big">🎁</div></section>;
+  if (ev === undefined) return <Loading />;
   if (ev === null) return <NotFound t={t} />;
 
   const text = t.inviteText(ev.name);
@@ -138,79 +231,95 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
     setBusy(false);
   };
 
+  const groups = groupParticipants(t, ev.participants);
+
   return (
-    <section className="card">
-      <h1>{ev.name || t.adminTitle}</h1>
-      <p className="muted">{t.adminSub}</p>
-      <button className="primary" onClick={share}>
-        {copied ? t.copied : typeof navigator.share === "function" ? t.shareInvite : t.copyInvite}
-      </button>
-      <a
-        className="ghost"
-        target="_blank"
-        rel="noreferrer"
-        href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}
-      >
-        {t.whatsapp}
-      </a>
+    <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+      <CardHeader>
+        <CardTitle>{ev.name || t.adminTitle}</CardTitle>
+        <CardDescription>{t.adminSub}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={share}>
+            {copied ? t.copied : typeof navigator.share === "function" ? t.shareInvite : t.copyInvite}
+          </Button>
+          <Button variant="outline" asChild>
+            <a target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}>
+              {t.whatsapp}
+            </a>
+          </Button>
+        </div>
 
-      {!ev.active && (
-        <form
-          className="add"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
-            const n = name.trim();
-            const markAsMe = asMe && !ev.hasOrganizer;
-            await act(async () => {
-              const r = await addParticipant(id, admin, n, markAsMe);
-              setLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${r.token}` }));
-              if (markAsMe) {
-                localStorage.setItem(selfTokenKey(id), r.token);
-                localStorage.setItem(selfNameKey(id), n);
-                setSelfToken(r.token);
-                setSelfName(n);
-              }
-            });
-            setName("");
-            setAsMe(false);
-          }}
-        >
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t.addPersonName}
-            aria-label={t.addPersonName}
-            autoCapitalize="words"
-            maxLength={40}
-          />
-          <button type="submit" disabled={busy || !name.trim()}>{t.add}</button>
-          {!ev.hasOrganizer && !selfToken && (
-            <label className="check">
-              <input type="checkbox" checked={asMe} onChange={(e) => setAsMe(e.target.checked)} />
-              {t.addMeToo}
-            </label>
-          )}
-        </form>
-      )}
+        {!ev.active && (
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              const n = name.trim();
+              const markAsMe = asMe && !ev.hasOrganizer;
+              await act(async () => {
+                const r = await addParticipant(id, admin, n, markAsMe);
+                setLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${r.token}` }));
+                if (markAsMe) {
+                  localStorage.setItem(selfTokenKey(id), r.token);
+                  localStorage.setItem(selfNameKey(id), n);
+                  setSelfToken(r.token);
+                  setSelfName(n);
+                }
+              });
+              setName("");
+              setAsMe(false);
+            }}
+          >
+            <div className="flex gap-2">
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t.addPersonName}
+                aria-label={t.addPersonName}
+                autoCapitalize="words"
+                maxLength={40}
+                className="flex-1"
+              />
+              <Button type="submit" variant="secondary" disabled={busy || !name.trim()}>
+                {t.add}
+              </Button>
+            </div>
+            {!ev.hasOrganizer && !selfToken && (
+              <label className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={asMe}
+                  onChange={(e) => setAsMe(e.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+                {t.addMeToo}
+              </label>
+            )}
+          </form>
+        )}
 
-      <div className="count">{t.people(ev.participants.length)}</div>
-      {ev.participants.length === 0 && <p className="muted">{t.waitingFor}</p>}
-      {(() => {
-        const groups = groupParticipants(t, ev.participants);
-        return groups.map((g) => (
-          <div className="group-block" key={g.groupId}>
-            {groups.length > 1 && <div className="subhead">{g.label}</div>}
-            <ul className="chips">
-              {g.members.map((p) => {
-                const n = p.name;
-                return (
-                  <li key={n}>
-                    {n}
-                    {n === selfName && <span className="you-tag">{t.youTag}</span>}
+        <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+          {t.people(ev.participants.length)}
+        </div>
+        {ev.participants.length === 0 && <p className="text-muted-foreground">{t.waitingFor}</p>}
+        <GroupedList
+          t={t}
+          groups={groups}
+          keyFor={(p) => p.name}
+          renderItem={(p) => {
+            const n = p.name;
+            return (
+              <PersonRow
+                name={n}
+                tag={n === selfName ? <Badge variant="accent">{t.youTag}</Badge> : undefined}
+                right={
+                  <>
                     {links[n] && (
-                      <button
-                        aria-label={`${t.copyLink} ${n}`}
+                      <IconAction
+                        label={`${t.copyLink} ${n}`}
                         onClick={async () => {
                           try {
                             await navigator.clipboard.writeText(links[n]);
@@ -219,13 +328,13 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                           } catch {}
                         }}
                       >
-                        {copiedName === n ? "✓" : "🔗"}
-                      </button>
+                        {copiedName === n ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
+                      </IconAction>
                     )}
                     {!ev.active && (
-                      <button
-                        aria-label={`${t.remove} ${n}`}
-                        disabled={busy}
+                      <IconAction
+                        label={`${t.remove} ${n}`}
+                        variant="danger"
                         onClick={() =>
                           act(async () => {
                             await removePerson(id, admin, n);
@@ -242,48 +351,44 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                           })
                         }
                       >
-                        ×
-                      </button>
+                        <X className="h-4 w-4" />
+                      </IconAction>
                     )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ));
-      })()}
-      {Object.keys(links).length > 0 && <p className="muted small">{t.manualLinkHint}</p>}
+                  </>
+                }
+              />
+            );
+          }}
+        />
+        {Object.keys(links).length > 0 && <p className="text-sm text-muted-foreground">{t.manualLinkHint}</p>}
 
-      {err && <p className="hint">{err}</p>}
-      {ev.drawn ? (
-        <p className="pill">✅ {t.drawnOk}</p>
-      ) : ev.active ? (
-        <p className="pill">🎴 {t.pickingProgress(ev.pickedCount, ev.participants.length)}</p>
-      ) : (
-        <>
-          {ev.participants.length < 3 && <p className="hint">{t.minPeople}</p>}
-          <button
-            className="primary"
-            disabled={busy || ev.participants.length < 3}
-            onClick={() => act(() => activateEvent(id, admin))}
-          >
-            {t.activateNow}
-          </button>
-          <p className="muted small">{t.activateHint}</p>
-          {selfToken && <p className="muted small">{t.excludeHint}</p>}
-        </>
-      )}
-      {selfToken && (
-        <a className="ghost" href={`#/t/${selfToken}`}>
-          {t.openMyLink}
-        </a>
-      )}
-      {ev.active && (
-        <a className="ghost" href={`#/m/${id}.${admin}`}>
-          {t.reviewMatches}
-        </a>
-      )}
-    </section>
+        {err && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
+        {ev.drawn ? (
+          <Badge variant="secondary" className="w-fit px-4 py-2 text-sm">✅ {t.drawnOk}</Badge>
+        ) : ev.active ? (
+          <Badge variant="accent" className="w-fit px-4 py-2 text-sm">🎴 {t.pickingProgress(ev.pickedCount, ev.participants.length)}</Badge>
+        ) : (
+          <>
+            {ev.participants.length < 3 && <p className="text-sm font-semibold text-destructive">{t.minPeople}</p>}
+            <Button size="lg" disabled={busy || ev.participants.length < 3} onClick={() => act(() => activateEvent(id, admin))}>
+              {t.activateNow}
+            </Button>
+            <p className="text-center text-sm text-muted-foreground">{t.activateHint}</p>
+            {selfToken && <p className="text-center text-sm text-muted-foreground">{t.excludeHint}</p>}
+          </>
+        )}
+        {selfToken && (
+          <Button variant="ghost" asChild>
+            <a href={`#/t/${selfToken}`}>{t.openMyLink}</a>
+          </Button>
+        )}
+        {ev.active && (
+          <Button variant="ghost" asChild>
+            <a href={`#/m/${id}.${admin}`}>{t.reviewMatches}</a>
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -302,40 +407,50 @@ export function Matches({ t, id, admin }: { t: Dict; id: string; admin: string }
       });
   }, [id, admin]);
 
-  if (list === undefined) return <section className="card center"><div className="big">🎁</div></section>;
+  if (list === undefined) return <Loading />;
   if (notActive)
     return (
-      <section className="card center">
-        <div className="big">⏳</div>
-        <h1>{t.matchesTitle}</h1>
-        <p className="muted">{t.matchesNotActive}</p>
-        <a className="primary" href={`#/a/${id}.${admin}`}>{t.backToAdmin}</a>
-      </section>
+      <Card>
+        <CardContent className="items-center py-10 text-center">
+          <div className="text-6xl">⏳</div>
+          <h1 className="text-2xl font-extrabold">{t.matchesTitle}</h1>
+          <p className="text-muted-foreground">{t.matchesNotActive}</p>
+          <Button asChild className="w-full">
+            <a href={`#/a/${id}.${admin}`}>{t.backToAdmin}</a>
+          </Button>
+        </CardContent>
+      </Card>
     );
   if (list === null) return <NotFound t={t} />;
 
   const groups = groupParticipants(t, list);
   return (
-    <section className="card">
-      <h1>{t.matchesTitle}</h1>
-      <p className="muted">{t.matchesSub}</p>
-      {groups.map((g) => (
-        <div className="group-block" key={g.groupId}>
-          {groups.length > 1 && <div className="subhead">{g.label}</div>}
-          <ul className="alloc-list">
-            {g.members.map((m) => (
-              <li key={m.name}>
-                <span className="alloc-giver">{m.name}</span>
-                <span className="alloc-arrow">→</span>
-                <span className="alloc-receiver">{m.receiver}</span>
-                {m.picked && <span className="you-tag">✓</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      <a className="ghost" href={`#/a/${id}.${admin}`}>{t.backToAdmin}</a>
-    </section>
+    <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+      <CardHeader>
+        <CardTitle>{t.matchesTitle}</CardTitle>
+        <CardDescription>{t.matchesSub}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <GroupedList
+          t={t}
+          groups={groups}
+          keyFor={(m) => m.name}
+          renderItem={(m) => (
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-sm shadow-black/[.02]">
+              <Avatar name={m.name} className="h-9 w-9 text-sm" />
+              <span className="font-semibold">{m.name}</span>
+              <span className="text-muted-foreground">→</span>
+              <Avatar name={m.receiver} className="h-9 w-9 text-sm" />
+              <span className="flex-1 truncate font-bold text-primary">{m.receiver}</span>
+              {m.picked && <Check className="h-4 w-4 shrink-0 text-secondary" />}
+            </div>
+          )}
+        />
+        <Button variant="ghost" asChild>
+          <a href={`#/a/${id}.${admin}`}>{t.backToAdmin}</a>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -344,22 +459,24 @@ export function MyEvents({ t }: { t: Dict }) {
   const [parties, setParties] = useState<PartyEntry[]>(() => (cloudEnabled ? listMyParties() : []));
   if (!cloudEnabled || parties.length === 0) return null;
   return (
-    <div className="my-events">
-      <h2 className="subhead">{t.myParties}</h2>
-      <ul className="party-list">
+    <div className="flex flex-col gap-2">
+      <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.myParties}</h2>
+      <ul className="flex flex-col gap-2">
         {parties.map((p) => (
-          <li key={`${p.role}-${p.id}`} className="party-row">
-            <a className="party-link" href={p.href}>
-              <span className={`role-badge ${p.role}`}>{p.role === "admin" ? t.roleAdmin : t.roleGuest}</span>
-              <span className="party-name">{p.name || t.untitled}</span>
+          <li key={`${p.role}-${p.id}`} className="flex items-center gap-1 rounded-xl border border-border py-1 pl-1 pr-1">
+            <a className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2" href={p.href}>
+              <Badge variant={p.role === "admin" ? "default" : "secondary"} className="shrink-0 py-1">
+                {p.role === "admin" ? t.roleAdmin : t.roleGuest}
+              </Badge>
+              <span className="truncate font-bold">{p.name || t.untitled}</span>
             </a>
-            <button
-              className="party-remove"
-              aria-label={`${t.forget} ${p.name}`}
+            <IconAction
+              label={`${t.forget} ${p.name}`}
+              variant="danger"
               onClick={() => setParties((cur) => { forgetParty(p); return cur.filter((x) => !(x.role === p.role && x.id === p.id)); })}
             >
-              ×
-            </button>
+              <X className="h-4 w-4" />
+            </IconAction>
           </li>
         ))}
       </ul>
@@ -378,68 +495,73 @@ export function Join({ t, id }: { t: Dict; id: string }) {
   const [busy, setBusy] = useState(false);
 
   if (token) return <TokenReveal t={t} token={token} fromJoin />;
-  if (ev === undefined) return <section className="card center"><div className="big">🎁</div></section>;
+  if (ev === undefined) return <Loading />;
   if (ev === null) return <NotFound t={t} />;
   if (ev.active)
     return (
-      <section className="card center">
-        <div className="big">🔒</div>
-        <h1>{ev.name}</h1>
-        <p className="muted">{t.alreadyDrawn}</p>
-      </section>
+      <Card>
+        <CardContent className="items-center py-10 text-center">
+          <div className="text-6xl">🔒</div>
+          <h1 className="text-2xl font-extrabold">{ev.name}</h1>
+          <p className="text-muted-foreground">{t.alreadyDrawn}</p>
+        </CardContent>
+      </Card>
     );
 
+  const groups = groupParticipants(t, ev.participants);
   return (
-    <section className="card">
-      <h1>{t.joinTitle(ev.name)}</h1>
-      {ev.budget && <p className="pill">💰 {t.budgetLine(ev.budget)}</p>}
-      <form
-        className="add"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!name.trim()) return;
-          setBusy(true);
-          setErr("");
-          try {
-            const r = await joinEvent(id, name);
-            localStorage.setItem(joinKey(id), r.token);
-            rememberJoin(id, r.token, ev.name);
-            setToken(r.token);
-          } catch (e2) {
-            setErr(errText(t, e2));
-          }
-          setBusy(false);
-        }}
-      >
-        <input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={t.yourName}
-          aria-label={t.yourName}
-          autoCapitalize="words"
-          maxLength={40}
-        />
-        <button type="submit" disabled={busy || !name.trim()}>{t.join}</button>
-      </form>
-      {err && <p className="hint">{err}</p>}
-      {ev.participants.length > 0 && (
-        <>
-          <div className="count">{t.people(ev.participants.length)}</div>
-          {(() => {
-            const groups = groupParticipants(t, ev.participants);
-            return groups.map((g) => (
-              <div className="group-block" key={g.groupId}>
-                {groups.length > 1 && <div className="subhead">{g.label}</div>}
-                <ul className="chips readonly">
-                  {g.members.map((p) => <li key={p.name}>{p.name}</li>)}
-                </ul>
-              </div>
-            ));
-          })()}
-        </>
-      )}
-    </section>
+    <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+      <CardHeader>
+        <CardTitle>{t.joinTitle(ev.name)}</CardTitle>
+        {ev.budget && <Badge variant="accent" className="w-fit">💰 {t.budgetLine(ev.budget)}</Badge>}
+      </CardHeader>
+      <CardContent>
+        <form
+          className="flex gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            setBusy(true);
+            setErr("");
+            try {
+              const r = await joinEvent(id, name);
+              localStorage.setItem(joinKey(id), r.token);
+              rememberJoin(id, r.token, ev.name);
+              setToken(r.token);
+            } catch (e2) {
+              setErr(errText(t, e2));
+            }
+            setBusy(false);
+          }}
+        >
+          <Input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t.yourName}
+            aria-label={t.yourName}
+            autoCapitalize="words"
+            maxLength={40}
+            className="flex-1"
+          />
+          <Button type="submit" disabled={busy || !name.trim()}>{t.join}</Button>
+        </form>
+        {err && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
+        {ev.participants.length > 0 && (
+          <>
+            <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+              {t.people(ev.participants.length)}
+            </div>
+            <GroupedList
+              t={t}
+              groups={groups}
+              keyFor={(p) => p.name}
+              renderItem={(p) => <PersonRow name={p.name} />}
+            />
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -455,25 +577,39 @@ function GroupPanel({
 }) {
   if (group.length === 0) return null;
   return (
-    <section className="card">
-      <h2 className="subhead">{t.yourGroupTitle}</h2>
-      <ul className="chips readonly">
-        {group.map((m) => (
-          <li key={m.token}>
-            {m.name}
-            {m.picked ? (
-              <span className="you-tag">✓</span>
-            ) : (
-              <button className="text" onClick={() => onPick(m.token)}>{t.pickForThem}</button>
-            )}
-            <button aria-label={`${t.copyLink} ${m.name}`} onClick={() => onCopy(m.token)}>
-              {copiedToken === m.token ? "✓" : "🔗"}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="muted small">{t.passPhoneHint}</p>
-    </section>
+    <Card className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <CardHeader>
+        <CardTitle className="text-base">{t.yourGroupTitle}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="flex flex-col gap-2">
+          {group.map((m) => (
+            <li key={m.token}>
+              <PersonRow
+                name={m.name}
+                right={
+                  <>
+                    {m.picked ? (
+                      <Badge variant="secondary" className="h-8 px-3">
+                        <Check className="h-3.5 w-3.5" />
+                      </Badge>
+                    ) : (
+                      <Button size="xs" variant="secondary" onClick={() => onPick(m.token)}>
+                        {t.pickForThem}
+                      </Button>
+                    )}
+                    <IconAction label={`${t.copyLink} ${m.name}`} onClick={() => onCopy(m.token)}>
+                      {copiedToken === m.token ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    </IconAction>
+                  </>
+                }
+              />
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-muted-foreground">{t.passPhoneHint}</p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -508,14 +644,14 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
     } catch {}
   };
 
-  if (me === undefined) return <section className="card center"><div className="big">🎁</div></section>;
+  if (me === undefined) return <Loading />;
   if (me === null) return <Reveal t={t} p={null} />;
 
   const switchedAway = activeToken !== token;
   const backButton = switchedAway && (
-    <button className="ghost link center" onClick={() => setActiveToken(token)}>
+    <Button variant="link" className="mx-auto" onClick={() => setActiveToken(token)}>
       {t.backToMine}
-    </button>
+    </Button>
   );
   const groupPanel = (
     <GroupPanel t={t} group={group} onPick={setActiveToken} onCopy={copyLink} copiedToken={copiedToken} />
@@ -523,100 +659,105 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
 
   if (me.picked && me.receiver)
     return (
-      <>
+      <div className="flex flex-col gap-4">
         {backButton}
         <Reveal t={t} p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }} />
         {groupPanel}
-      </>
+      </div>
     );
 
   if (!me.active)
     return (
-      <>
-        <section className="card center">
-          <div className="big">⏳</div>
-          <h1>{t.joinedTitle(me.giver)}</h1>
-          {me.event && <div className="progress">{me.event}</div>}
-          <p className="muted">{t.waitingActivate}</p>
-          {fromJoin && <p className="pill">{t.keepPage}</p>}
-          <button className="primary" onClick={load}>{t.refresh}</button>
+      <div className="flex flex-col gap-4">
+        <Card className="animate-in fade-in zoom-in-95 duration-300">
+          <CardContent className="items-center py-10 text-center">
+            <div className="text-6xl">⏳</div>
+            <h1 className="text-2xl font-extrabold">{t.joinedTitle(me.giver)}</h1>
+            {me.event && <Badge variant="secondary" className="w-fit">{me.event}</Badge>}
+            <p className="text-muted-foreground">{t.waitingActivate}</p>
+            {fromJoin && <p className="rounded-full bg-accent/20 px-4 py-2 font-semibold text-accent-foreground">{t.keepPage}</p>}
+            <Button className="w-full" onClick={load}>{t.refresh}</Button>
 
-          {!showAddGroup ? (
-            <button className="ghost link center" onClick={() => setShowAddGroup(true)}>
-              {t.addGroupToggle}
-            </button>
-          ) : (
-            <>
-              <form
-                className="add"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!groupName.trim()) return;
-                  const n = groupName.trim();
-                  setGroupBusy(true);
-                  setErr("");
-                  try {
-                    await addToGroup(me.eventId, activeToken, n);
-                    setGroupName("");
-                    await load();
-                  } catch (e2) {
-                    setErr(errText(t, e2));
-                  }
-                  setGroupBusy(false);
-                }}
-              >
-                <input
-                  value={groupName}
-                  onChange={(e) => setGroupName(e.target.value)}
-                  placeholder={t.addPersonName}
-                  aria-label={t.addPersonName}
-                  autoCapitalize="words"
-                  maxLength={40}
-                />
-                <button type="submit" disabled={groupBusy || !groupName.trim()}>{t.add}</button>
-              </form>
-              <p className="muted small">{t.excludeHint}</p>
-            </>
-          )}
-          {err && <p className="hint">{err}</p>}
-        </section>
+            {!showAddGroup ? (
+              <Button variant="link" className="mx-auto" onClick={() => setShowAddGroup(true)}>
+                {t.addGroupToggle}
+              </Button>
+            ) : (
+              <>
+                <form
+                  className="flex w-full gap-2"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!groupName.trim()) return;
+                    const n = groupName.trim();
+                    setGroupBusy(true);
+                    setErr("");
+                    try {
+                      await addToGroup(me.eventId, activeToken, n);
+                      setGroupName("");
+                      await load();
+                    } catch (e2) {
+                      setErr(errText(t, e2));
+                    }
+                    setGroupBusy(false);
+                  }}
+                >
+                  <Input
+                    value={groupName}
+                    onChange={(e) => setGroupName(e.target.value)}
+                    placeholder={t.addPersonName}
+                    aria-label={t.addPersonName}
+                    autoCapitalize="words"
+                    maxLength={40}
+                    className="flex-1"
+                  />
+                  <Button type="submit" variant="secondary" disabled={groupBusy || !groupName.trim()}>{t.add}</Button>
+                </form>
+                <p className="text-sm text-muted-foreground">{t.excludeHint}</p>
+              </>
+            )}
+            {err && <p className="w-full rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
+          </CardContent>
+        </Card>
         {groupPanel}
-      </>
+      </div>
     );
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
       {backButton}
-      <section className="card center">
-        <h1>{t.pickTitle(me.giver)}</h1>
-        {me.event && <div className="progress">{me.event}</div>}
-        <p className="muted">{t.pickPrompt}</p>
-        <div className="papers">
-          {Array.from({ length: me.papers }).map((_, i) => (
-            <button
-              key={i}
-              className="paper"
-              disabled={picking}
-              aria-label={t.pickButton}
-              onClick={async () => {
-                setPicking(true);
-                setErr("");
-                try {
-                  await pickPaper(activeToken);
-                  await load();
-                } catch (e) {
-                  setErr(errText(t, e));
-                }
-                setPicking(false);
-              }}
-            >
-              🎴
-            </button>
-          ))}
-        </div>
-        {err && <p className="hint">{err}</p>}
-      </section>
+      <Card className="animate-in fade-in zoom-in-95 duration-300">
+        <CardContent className="items-center py-8 text-center">
+          <h1 className="text-2xl font-extrabold">{t.pickTitle(me.giver)}</h1>
+          {me.event && <Badge variant="secondary" className="w-fit">{me.event}</Badge>}
+          <p className="text-muted-foreground">{t.pickPrompt}</p>
+          <div className="flex flex-wrap justify-center gap-3">
+            {Array.from({ length: me.papers }).map((_, i) => (
+              <button
+                key={i}
+                disabled={picking}
+                aria-label={t.pickButton}
+                onClick={async () => {
+                  setPicking(true);
+                  setErr("");
+                  try {
+                    await pickPaper(activeToken);
+                    await load();
+                  } catch (e) {
+                    setErr(errText(t, e));
+                  }
+                  setPicking(false);
+                }}
+                className="animate-in fade-in zoom-in-50 text-6xl leading-none transition-transform duration-200 hover:-translate-y-1 hover:scale-110 active:scale-95 disabled:opacity-50"
+              >
+                🎴
+              </button>
+            ))}
+          </div>
+          {err && <p className="w-full rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
+        </CardContent>
+      </Card>
       {groupPanel}
-    </>
+    </div>
   );
 }
