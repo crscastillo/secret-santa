@@ -78,6 +78,7 @@ function Organizer({ t }: { t: Dict }) {
   const [input, setInput] = useState("");
   const [screen, setScreen] = useState<Screen>("setup");
   const [pairs, setPairs] = useState<Record<string, string>>({});
+  const [showLocal, setShowLocal] = useState(!cloudEnabled);
 
   useEffect(() => {
     try {
@@ -138,9 +139,10 @@ function Organizer({ t }: { t: Dict }) {
       <section className="card">
         <h1>{t.title}</h1>
         <p className="muted">{t.tagline}</p>
-        <MyEvents t={t} />
         {cloudEnabled && (
           <>
+            <MyEvents t={t} />
+            <h2 className="subhead">{t.startParty}</h2>
             <div className="opts">
               <label>
                 {t.eventName}
@@ -152,10 +154,14 @@ function Organizer({ t }: { t: Dict }) {
               </label>
             </div>
             <InviteButton t={t} event={event} budget={budget} primary />
+            <button className="ghost link center" onClick={() => setShowLocal((v) => !v)}>
+              {showLocal ? `← ${t.back}` : t.quickDrawToggle}
+            </button>
           </>
         )}
       </section>
 
+      {showLocal && (
       <section className="card">
         <h2>{t.localDrawTitle}</h2>
         <p className="muted">{t.localDrawSub}</p>
@@ -221,6 +227,7 @@ function Organizer({ t }: { t: Dict }) {
           </button>
         )}
       </section>
+      )}
     </>
   );
 }

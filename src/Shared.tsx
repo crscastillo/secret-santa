@@ -167,13 +167,16 @@ export function MyEvents({ t }: { t: Dict }) {
   if (!cloudEnabled || parties.length === 0) return null;
   return (
     <div className="my-events">
-      <h2>{t.myParties}</h2>
-      <ul className="chips readonly">
+      <h2 className="subhead">{t.myParties}</h2>
+      <ul className="party-list">
         {parties.map((p) => (
-          <li key={`${p.role}-${p.id}`}>
-            <span className="role" aria-hidden>{p.role === "admin" ? "👑" : "🙋"}</span>
-            <a href={p.href}>{p.name || t.untitled}</a>
+          <li key={`${p.role}-${p.id}`} className="party-row">
+            <a className="party-link" href={p.href}>
+              <span className={`role-badge ${p.role}`}>{p.role === "admin" ? t.roleAdmin : t.roleGuest}</span>
+              <span className="party-name">{p.name || t.untitled}</span>
+            </a>
             <button
+              className="party-remove"
               aria-label={`${t.forget} ${p.name}`}
               onClick={() => setParties((cur) => { forgetParty(p); return cur.filter((x) => !(x.role === p.role && x.id === p.id)); })}
             >
