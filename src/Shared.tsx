@@ -3,7 +3,7 @@ import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
   cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, activateEvent, reveal, pickPaper,
-  myGroup, type EventInfo, type Mine, type GroupMate,
+  myGroup, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo,
 } from "./cloud";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
 
@@ -62,6 +62,25 @@ function useEvent(id: string, poll = false) {
     return () => clearInterval(i);
   }, [load, poll]);
   return { ev, load };
+}
+
+/** Clusters participants by who added them together, labeled by the group's own player (or the organizer). */
+function groupParticipants(t: Dict, participants: ParticipantInfo[]) {
+  const order: string[] = [];
+  const byGroup = new Map<string, ParticipantInfo[]>();
+  for (const p of participants) {
+    if (!byGroup.has(p.groupId)) {
+      byGroup.set(p.groupId, []);
+      order.push(p.groupId);
+    }
+    byGroup.get(p.groupId)!.push(p);
+  }
+  return order.map((groupId) => {
+    const members = byGroup.get(groupId)!;
+    const anchor = members.find((m) => m.isSelf);
+    const label = groupId === ADMIN_GROUP ? t.groupOrganizer : anchor ? t.groupOf(anchor.name) : t.groupOrganizer;
+    return { groupId, label, members };
+  });
 }
 
 function NotFound({ t }: { t: Dict }) {
@@ -177,51 +196,62 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
 
       <div className="count">{t.people(ev.participants.length)}</div>
       {ev.participants.length === 0 && <p className="muted">{t.waitingFor}</p>}
-      <ul className="chips">
-        {ev.participants.map((n) => (
-          <li key={n}>
-            {n}
-            {n === selfName && <span className="you-tag">{t.youTag}</span>}
-            {links[n] && (
-              <button
-                aria-label={`${t.copyLink} ${n}`}
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(links[n]);
-                    setCopiedName(n);
-                    setTimeout(() => setCopiedName((c) => (c === n ? null : c)), 1800);
-                  } catch {}
-                }}
-              >
-                {copiedName === n ? "✓" : "🔗"}
-              </button>
-            )}
-            {!ev.active && (
-              <button
-                aria-label={`${t.remove} ${n}`}
-                disabled={busy}
-                onClick={() =>
-                  act(async () => {
-                    await removePerson(id, admin, n);
-                    setLinks((cur) => {
-                      const { [n]: _drop, ...rest } = cur;
-                      return rest;
-                    });
-                    if (n === selfName) {
-                      localStorage.removeItem(selfTokenKey(id));
-                      localStorage.removeItem(selfNameKey(id));
-                      setSelfToken(null);
-                      setSelfName(null);
-                    }
-                  })
-                }
-              >
-                ×
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {(() => {
+        const groups = groupParticipants(t, ev.participants);
+        return groups.map((g) => (
+          <div className="group-block" key={g.groupId}>
+            {groups.length > 1 && <div className="subhead">{g.label}</div>}
+            <ul className="chips">
+              {g.members.map((p) => {
+                const n = p.name;
+                return (
+                  <li key={n}>
+                    {n}
+                    {n === selfName && <span className="you-tag">{t.youTag}</span>}
+                    {links[n] && (
+                      <button
+                        aria-label={`${t.copyLink} ${n}`}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(links[n]);
+                            setCopiedName(n);
+                            setTimeout(() => setCopiedName((c) => (c === n ? null : c)), 1800);
+                          } catch {}
+                        }}
+                      >
+                        {copiedName === n ? "✓" : "🔗"}
+                      </button>
+                    )}
+                    {!ev.active && (
+                      <button
+                        aria-label={`${t.remove} ${n}`}
+                        disabled={busy}
+                        onClick={() =>
+                          act(async () => {
+                            await removePerson(id, admin, n);
+                            setLinks((cur) => {
+                              const { [n]: _drop, ...rest } = cur;
+                              return rest;
+                            });
+                            if (n === selfName) {
+                              localStorage.removeItem(selfTokenKey(id));
+                              localStorage.removeItem(selfNameKey(id));
+                              setSelfToken(null);
+                              setSelfName(null);
+                            }
+                          })
+                        }
+                      >
+                        ×
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ));
+      })()}
       {Object.keys(links).length > 0 && <p className="muted small">{t.manualLinkHint}</p>}
 
       {err && <p className="hint">{err}</p>}
@@ -339,9 +369,17 @@ export function Join({ t, id }: { t: Dict; id: string }) {
       {ev.participants.length > 0 && (
         <>
           <div className="count">{t.people(ev.participants.length)}</div>
-          <ul className="chips readonly">
-            {ev.participants.map((n) => <li key={n}>{n}</li>)}
-          </ul>
+          {(() => {
+            const groups = groupParticipants(t, ev.participants);
+            return groups.map((g) => (
+              <div className="group-block" key={g.groupId}>
+                {groups.length > 1 && <div className="subhead">{g.label}</div>}
+                <ul className="chips readonly">
+                  {g.members.map((p) => <li key={p.name}>{p.name}</li>)}
+                </ul>
+              </div>
+            ));
+          })()}
         </>
       )}
     </section>
@@ -497,7 +535,7 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
         {me.event && <div className="progress">{me.event}</div>}
         <p className="muted">{t.pickPrompt}</p>
         <div className="papers">
-          {Array.from({ length: 4 }).map((_, i) => (
+          {Array.from({ length: me.papers }).map((_, i) => (
             <button
               key={i}
               className="paper"

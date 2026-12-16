@@ -14,7 +14,7 @@ function uid(): string {
 }
 
 /** Shared by everyone the organizer types into the admin page (as opposed to self-joining). */
-const ADMIN_GROUP = "admin";
+export const ADMIN_GROUP = "admin";
 
 interface Participant {
   id: string;
@@ -69,12 +69,17 @@ async function putParty(party: Party): Promise<void> {
   if (!res.ok) throw new CloudError("error");
 }
 
+export interface ParticipantInfo {
+  name: string;
+  groupId: string;
+  isSelf: boolean;
+}
 export interface EventInfo {
   name: string;
   budget: string;
   active: boolean;
   drawn: boolean;
-  participants: string[];
+  participants: ParticipantInfo[];
   pickedCount: number;
   hasOrganizer: boolean;
 }
@@ -86,6 +91,8 @@ export interface Mine {
   active: boolean;
   picked: boolean;
   receiver: string | null;
+  /** How many papers to show on the picking screen: people outside my own group, i.e. the real candidates. */
+  papers: number;
 }
 export interface GroupMate {
   name: string;
@@ -115,7 +122,7 @@ export async function getEvent(id: string): Promise<EventInfo | null> {
     budget: party.budget,
     active: party.activatedAt !== null,
     drawn: party.drawnAt !== null,
-    participants: party.participants.map((p) => p.name),
+    participants: party.participants.map((p) => ({ name: p.name, groupId: p.groupId, isSelf: p.isSelf })),
     pickedCount: party.participants.filter((p) => p.revealed).length,
     hasOrganizer: party.participants.some((p) => p.isSelf && p.groupId === ADMIN_GROUP),
   };
@@ -243,6 +250,7 @@ export async function reveal(token: string): Promise<Mine | null> {
     const me = party?.participants.find((p) => p.token === token);
     if (!party || !me) continue;
     const receiver = me.revealed && me.receiverId ? party.participants.find((p) => p.id === me.receiverId) : undefined;
+    const otherCount = party.participants.filter((p) => p.groupId !== me.groupId).length;
     return {
       eventId: id,
       event: party.name,
@@ -251,6 +259,7 @@ export async function reveal(token: string): Promise<Mine | null> {
       active: party.activatedAt !== null,
       picked: me.revealed,
       receiver: receiver ? receiver.name : null,
+      papers: otherCount > 0 ? otherCount : Math.max(party.participants.length - 1, 1),
     };
   }
   return null;

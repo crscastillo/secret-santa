@@ -88,6 +88,7 @@ button, .primary, .ghost { font: inherit; cursor: pointer; }
 .ghost.invite { border: 2px dashed var(--line); border-radius: 12px; color: var(--green); }
 .chips.readonly li { padding-right: 14px; }
 .subhead { margin: 0; font-size: 13px; font-weight: 700; color: var(--mute); text-transform: uppercase; letter-spacing: .04em; }
+.group-block { display: flex; flex-direction: column; gap: 6px; }
 .my-events { display: flex; flex-direction: column; gap: 10px; }
 .party-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .party-row { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; padding: 4px 4px 4px 12px; }
