@@ -19,7 +19,7 @@ type Route =
   | { k: "join"; id: string }
   | { k: "admin"; id: string; admin: string }
   | { k: "matches"; id: string; admin: string }
-  | { k: "token"; token: string };
+  | { k: "token"; id: string; token: string };
 
 function readRoute(): Route {
   const h = location.hash;
@@ -31,8 +31,8 @@ function readRoute(): Route {
   if (m) return { k: "admin", id: m[1], admin: m[2] };
   m = h.match(/^#\/m\/([\w-]+)\.([\w-]+)$/);
   if (m) return { k: "matches", id: m[1], admin: m[2] };
-  m = h.match(/^#\/t\/([\w-]+)$/);
-  if (m) return { k: "token", token: m[1] };
+  m = h.match(/^#\/t\/([\w-]+)\.([\w-]+)$/);
+  if (m) return { k: "token", id: m[1], token: m[2] };
   return { k: "home" };
 }
 
@@ -73,7 +73,7 @@ export default function App() {
           {route.k === "join" && <Join t={t} id={route.id} />}
           {route.k === "admin" && <Admin t={t} id={route.id} admin={route.admin} />}
           {route.k === "matches" && <Matches t={t} id={route.id} admin={route.admin} />}
-          {route.k === "token" && <TokenReveal t={t} token={route.token} />}
+          {route.k === "token" && <TokenReveal t={t} id={route.id} token={route.token} />}
         </main>
       </div>
       <Snow />

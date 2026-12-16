@@ -84,7 +84,6 @@ export interface EventInfo {
   hasOrganizer: boolean;
 }
 export interface Mine {
-  eventId: string;
   event: string;
   budget: string;
   giver: string;
@@ -264,78 +263,54 @@ export async function getAllocations(id: string, admin: string): Promise<Allocat
   }));
 }
 
-async function listPartyIds(): Promise<string[]> {
-  const res = await fetch(`${URL_}/storage/v1/object/list/${BUCKET}`, {
-    method: "POST",
-    headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ prefix: "", limit: 1000 }),
-  });
-  if (!res.ok) throw new CloudError("error");
-  const files = (await res.json()) as { name: string }[];
-  return files.filter((f) => f.name.endsWith(".json")).map((f) => f.name.replace(/\.json$/, ""));
-}
-
-export async function reveal(token: string): Promise<Mine | null> {
-  // No index from token -> party, so every party file is listed and searched
-  // for the matching token. Fine at this app's scale.
-  const ids = await listPartyIds();
-  for (const id of ids) {
-    const party = await getParty(id);
-    const me = party?.participants.find((p) => p.token === token);
-    if (!party || !me) continue;
-    const receiver = me.revealed && me.receiverId ? party.participants.find((p) => p.id === me.receiverId) : undefined;
-    // Only show a group-shrunk count for someone who actually gets that protection (see
-    // protectedFromOwnGroup) — otherwise every candidate but herself is genuinely in play.
-    const outsideGroup = party.participants.filter((p) => p.groupId !== me.groupId).length;
-    const papers = protectedFromOwnGroup(me) && outsideGroup > 0
-      ? outsideGroup
-      : Math.max(party.participants.length - 1, 1);
-    return {
-      eventId: id,
-      event: party.name,
-      budget: party.budget,
-      giver: me.name,
-      active: party.activatedAt !== null,
-      picked: me.revealed,
-      receiver: receiver ? receiver.name : null,
-      papers,
-    };
-  }
-  return null;
+/** Every personal link carries its own party id, so this reads that one file directly
+ * instead of listing and scanning the whole bucket for a matching token. */
+export async function reveal(id: string, token: string): Promise<Mine | null> {
+  const party = await getParty(id);
+  const me = party?.participants.find((p) => p.token === token);
+  if (!party || !me) return null;
+  const receiver = me.revealed && me.receiverId ? party.participants.find((p) => p.id === me.receiverId) : undefined;
+  // Only show a group-shrunk count for someone who actually gets that protection (see
+  // protectedFromOwnGroup) — otherwise every candidate but herself is genuinely in play.
+  const outsideGroup = party.participants.filter((p) => p.groupId !== me.groupId).length;
+  const papers = protectedFromOwnGroup(me) && outsideGroup > 0
+    ? outsideGroup
+    : Math.max(party.participants.length - 1, 1);
+  return {
+    event: party.name,
+    budget: party.budget,
+    giver: me.name,
+    active: party.activatedAt !== null,
+    picked: me.revealed,
+    receiver: receiver ? receiver.name : null,
+    papers,
+  };
 }
 
 /**
  * Everyone else sharing my group (people I — or whoever added me — typed in together),
  * so one phone can be passed around them in turn instead of needing separate links.
  */
-export async function myGroup(token: string): Promise<GroupMate[]> {
-  const ids = await listPartyIds();
-  for (const id of ids) {
-    const party = await getParty(id);
-    const me = party?.participants.find((p) => p.token === token);
-    if (!party || !me) continue;
-    return party.participants
-      .filter((p) => p.groupId === me.groupId && p.id !== me.id)
-      .map((p) => ({ name: p.name, token: p.token, picked: p.revealed }));
-  }
-  return [];
+export async function myGroup(id: string, token: string): Promise<GroupMate[]> {
+  const party = await getParty(id);
+  const me = party?.participants.find((p) => p.token === token);
+  if (!party || !me) return [];
+  return party.participants
+    .filter((p) => p.groupId === me.groupId && p.id !== me.id)
+    .map((p) => ({ name: p.name, token: p.token, picked: p.revealed }));
 }
 
 /** Reveal my already-drawn match. Idempotent — picking again just re-shows the same result. */
-export async function pickPaper(token: string): Promise<{ receiver: string }> {
-  const ids = await listPartyIds();
-  for (const id of ids) {
-    const party = await getParty(id);
-    const me = party?.participants.find((p) => p.token === token);
-    if (!party || !me) continue;
-    if (party.activatedAt === null) throw new CloudError("not_active");
-    if (!me.revealed) {
-      me.revealed = true;
-      if (party.participants.every((p) => p.revealed)) party.drawnAt = new Date().toISOString();
-      await putParty(party);
-    }
-    const target = party.participants.find((p) => p.id === me.receiverId)!;
-    return { receiver: target.name };
+export async function pickPaper(id: string, token: string): Promise<{ receiver: string }> {
+  const party = await getParty(id);
+  const me = party?.participants.find((p) => p.token === token);
+  if (!party || !me) throw new CloudError("not_found");
+  if (party.activatedAt === null) throw new CloudError("not_active");
+  if (!me.revealed) {
+    me.revealed = true;
+    if (party.participants.every((p) => p.revealed)) party.drawnAt = new Date().toISOString();
+    await putParty(party);
   }
-  throw new CloudError("not_found");
+  const target = party.participants.find((p) => p.id === me.receiverId)!;
+  return { receiver: target.name };
 }

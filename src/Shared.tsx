@@ -261,7 +261,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
               const markAsMe = asMe && !ev.hasOrganizer;
               await act(async () => {
                 const r = await addParticipant(id, admin, n, markAsMe);
-                setLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${r.token}` }));
+                setLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${id}.${r.token}` }));
                 if (markAsMe) {
                   localStorage.setItem(selfTokenKey(id), r.token);
                   localStorage.setItem(selfNameKey(id), n);
@@ -379,7 +379,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         )}
         {selfToken && (
           <Button variant="ghost" asChild>
-            <a href={`#/t/${selfToken}`}>{t.openMyLink}</a>
+            <a href={`#/t/${id}.${selfToken}`}>{t.openMyLink}</a>
           </Button>
         )}
         {ev.active && (
@@ -494,7 +494,7 @@ export function Join({ t, id }: { t: Dict; id: string }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (token) return <TokenReveal t={t} token={token} fromJoin />;
+  if (token) return <TokenReveal t={t} id={id} token={token} fromJoin />;
   if (ev === undefined) return <Loading />;
   if (ev === null) return <NotFound t={t} />;
   if (ev.active)
@@ -616,7 +616,7 @@ function GroupPanel({
 /** Shows a participant's match from their private token: wait for activation, pick a paper, then reveal.
  * If she added groupmates without a phone (or was added herself), the same phone can be
  * passed to each of them in turn via the group panel below. */
-export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fromJoin?: boolean }) {
+export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; token: string; fromJoin?: boolean }) {
   const [activeToken, setActiveToken] = useState(token);
   const [me, setMe] = useState<Mine | null | undefined>(undefined);
   const [group, setGroup] = useState<GroupMate[]>([]);
@@ -628,9 +628,9 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    reveal(activeToken).then(setMe).catch(() => setMe((c) => (c === undefined ? null : c)));
-    myGroup(activeToken).then(setGroup).catch(() => {});
-  }, [activeToken]);
+    reveal(id, activeToken).then(setMe).catch(() => setMe((c) => (c === undefined ? null : c)));
+    myGroup(id, activeToken).then(setGroup).catch(() => {});
+  }, [id, activeToken]);
   useEffect(() => {
     setMe(undefined);
     load();
@@ -638,7 +638,7 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
 
   const copyLink = async (tok: string) => {
     try {
-      await navigator.clipboard.writeText(`${base()}#/t/${tok}`);
+      await navigator.clipboard.writeText(`${base()}#/t/${id}.${tok}`);
       setCopiedToken(tok);
       setTimeout(() => setCopiedToken((c) => (c === tok ? null : c)), 1800);
     } catch {}
@@ -693,7 +693,7 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
                     setGroupBusy(true);
                     setErr("");
                     try {
-                      await addToGroup(me.eventId, activeToken, n);
+                      await addToGroup(id, activeToken, n);
                       setGroupName("");
                       await load();
                     } catch (e2) {
@@ -741,7 +741,7 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
                   setPicking(true);
                   setErr("");
                   try {
-                    await pickPaper(activeToken);
+                    await pickPaper(id, activeToken);
                     await load();
                   } catch (e) {
                     setErr(errText(t, e));
