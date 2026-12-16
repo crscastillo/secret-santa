@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { dict, detectLang, saveLang, type Lang, type Dict } from "./i18n";
 import { draw, encode, decode, type Payload } from "./draw";
 import { Reveal } from "./Reveal";
-import { Join, Admin, TokenReveal, InviteButton } from "./Shared";
+import { Join, Admin, TokenReveal, InviteButton, MyEvents } from "./Shared";
 
 type Screen = "setup" | "result" | "phone" | "links";
 const STORE = "ss-draft";
@@ -196,6 +196,7 @@ function Organizer({ t }: { t: Dict }) {
           {t.clear}
         </button>
       )}
+      <MyEvents t={t} />
     </section>
   );
 }

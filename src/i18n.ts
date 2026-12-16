@@ -74,6 +74,9 @@ export const dict = {
     errNotFound: "We couldn't find that event.",
     errTooFew: "You need at least 3 people.",
     errGeneric: "Something went wrong. Try again.",
+    myParties: "Your parties",
+    untitled: "Untitled party",
+    forget: "Forget",
   },
   es: {
     title: "Amigo Secreto",
@@ -148,6 +151,9 @@ export const dict = {
     errNotFound: "No encontramos ese evento.",
     errTooFew: "Necesitas al menos 3 personas.",
     errGeneric: "Algo salió mal. Inténtalo de nuevo.",
+    myParties: "Tus fiestas",
+    untitled: "Fiesta sin nombre",
+    forget: "Olvidar",
   },
 } as const;
 

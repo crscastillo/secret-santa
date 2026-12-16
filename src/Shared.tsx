@@ -5,6 +5,7 @@ import {
   cloudEnabled, createEvent, getEvent, joinEvent, removePerson, drawEvent, reveal,
   type EventInfo, type Mine,
 } from "./cloud";
+import { listMyEvents, rememberEvent, forgetEvent } from "./myEvents";
 
 function errText(t: Dict, e: unknown): string {
   const m = e instanceof Error ? e.message : "";
@@ -33,6 +34,7 @@ export function InviteButton({ t, event, budget }: { t: Dict; event: string; bud
           setErr("");
           try {
             const r = await createEvent(event, budget);
+            rememberEvent(r.id, r.admin_token, event.trim());
             location.hash = `#/a/${r.id}.${r.admin_token}`;
           } catch (e) {
             setErr(errText(t, e));
@@ -156,6 +158,27 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         </>
       )}
     </section>
+  );
+}
+
+/** Home-screen list of parties this browser created, so admin links aren't lost. */
+export function MyEvents({ t }: { t: Dict }) {
+  const [events, setEvents] = useState(listMyEvents());
+  if (!cloudEnabled || events.length === 0) return null;
+  return (
+    <div className="my-events">
+      <h2>{t.myParties}</h2>
+      <ul className="chips readonly">
+        {events.map((e) => (
+          <li key={e.id}>
+            <a href={`#/a/${e.id}.${e.admin}`}>{e.name || t.untitled}</a>
+            <button aria-label={`${t.forget} ${e.name}`} onClick={() => setEvents((cur) => { forgetEvent(e.id); return cur.filter((x) => x.id !== e.id); })}>
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
