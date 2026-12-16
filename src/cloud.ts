@@ -13,14 +13,23 @@ function uid(): string {
   return crypto.randomUUID();
 }
 
+/** Shared by everyone the organizer types into the admin page (as opposed to self-joining). */
+const ADMIN_GROUP = "admin";
+
 interface Participant {
   id: string;
   name: string;
   token: string;
   receiverId: string | null;
   revealed: boolean;
-  /** Typed in by the organizer from the admin page, rather than self-joined via the invite link. */
-  addedByAdmin: boolean;
+  /**
+   * Everyone added together in one sitting — the organizer's admin-page batch, or one
+   * invitee's own "add someone without a phone" batch — shares a groupId. A solo
+   * self-joiner gets a group of her own.
+   */
+  groupId: string;
+  /** The one person in the group who actually plays — her own draw tries to avoid her groupmates. */
+  isSelf: boolean;
 }
 interface Party {
   id: string;
@@ -29,8 +38,6 @@ interface Party {
   budget: string;
   activatedAt: string | null;
   drawnAt: string | null;
-  /** Participant id of the organizer herself, if she added herself as a player. */
-  organizerId: string | null;
   participants: Participant[];
 }
 
@@ -72,6 +79,7 @@ export interface EventInfo {
   hasOrganizer: boolean;
 }
 export interface Mine {
+  eventId: string;
   event: string;
   budget: string;
   giver: string;
@@ -88,7 +96,6 @@ export async function createEvent(name: string, budget: string): Promise<{ id: s
     budget: (budget ?? "").trim().slice(0, 20),
     activatedAt: null,
     drawnAt: null,
-    organizerId: null,
     participants: [],
   };
   await putParty(party);
@@ -105,11 +112,11 @@ export async function getEvent(id: string): Promise<EventInfo | null> {
     drawn: party.drawnAt !== null,
     participants: party.participants.map((p) => p.name),
     pickedCount: party.participants.filter((p) => p.revealed).length,
-    hasOrganizer: party.organizerId !== null,
+    hasOrganizer: party.participants.some((p) => p.isSelf && p.groupId === ADMIN_GROUP),
   };
 }
 
-function addToParty(party: Party, name: string, addedByAdmin: boolean): string {
+function addToParty(party: Party, name: string, groupId: string, isSelf: boolean): string {
   if (party.activatedAt !== null) throw new CloudError("already_started");
   if (party.participants.length >= 100) throw new CloudError("full");
   const n = (name ?? "").trim().slice(0, 40);
@@ -118,14 +125,28 @@ function addToParty(party: Party, name: string, addedByAdmin: boolean): string {
     throw new CloudError("name_taken");
   }
   const token = uid();
-  party.participants.push({ id: uid(), name: n, token, receiverId: null, revealed: false, addedByAdmin });
+  party.participants.push({ id: uid(), name: n, token, receiverId: null, revealed: false, groupId, isSelf });
   return token;
 }
 
 export async function joinEvent(id: string, name: string): Promise<{ token: string }> {
   const party = await getParty(id);
   if (!party) throw new CloudError("not_found");
-  const token = addToParty(party, name, false);
+  const token = addToParty(party, name, uid(), true);
+  await putParty(party);
+  return { token };
+}
+
+/**
+ * Invitee adds someone who can't join themselves (a partner, a kid without a phone) to
+ * her own group, using her own personal token. Returns their personal link token.
+ */
+export async function addToGroup(id: string, myToken: string, name: string): Promise<{ token: string }> {
+  const party = await getParty(id);
+  if (!party) throw new CloudError("not_found");
+  const me = party.participants.find((p) => p.token === myToken);
+  if (!me) throw new CloudError("forbidden");
+  const token = addToParty(party, name, me.groupId, false);
   await putParty(party);
   return { token };
 }
@@ -143,8 +164,7 @@ export async function addParticipant(
 ): Promise<{ token: string }> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
-  const token = addToParty(party, name, true);
-  if (asOrganizer) party.organizerId = party.participants[party.participants.length - 1].id;
+  const token = addToParty(party, name, ADMIN_GROUP, asOrganizer);
   await putParty(party);
   return { token };
 }
@@ -152,8 +172,6 @@ export async function addParticipant(
 export async function removePerson(id: string, admin: string, name: string): Promise<null> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin || party.activatedAt !== null) throw new CloudError("forbidden");
-  const removed = party.participants.find((p) => p.name === name);
-  if (removed && removed.id === party.organizerId) party.organizerId = null;
   party.participants = party.participants.filter((p) => p.name !== name);
   await putParty(party);
   return null;
@@ -165,11 +183,11 @@ export async function removePerson(id: string, admin: string, name: string): Pro
  * their own paper; "picking" only reveals an already-fixed match, so no one's result
  * can change after they've seen it.
  *
- * If the organizer added herself as a player, we also try (rejection sampling over a
- * few hundred reshuffles) to avoid giving her someone she typed in herself — picking a
- * name you just entered on your own phone isn't much of a surprise. When every other
- * player was also added by her, this can't be satisfied and we fall back to a plain
- * random derangement.
+ * Anyone who added groupmates (the organizer on the admin page, or an invitee who added
+ * people without a phone) gets, via rejection sampling over a few hundred reshuffles, a
+ * best-effort guarantee that her own match isn't one of her own groupmates — picking a
+ * name you just typed in yourself isn't much of a surprise. When that can't be satisfied
+ * (e.g. every player was added by the same person), we fall back to a plain derangement.
  */
 export async function activateEvent(id: string, admin: string): Promise<null> {
   const party = await getParty(id);
@@ -178,15 +196,18 @@ export async function activateEvent(id: string, admin: string): Promise<null> {
   if (party.participants.length < 3) throw new CloudError("too_few");
 
   const ps = party.participants;
+  const selfIds = ps.filter((p) => p.isSelf).map((p) => p.id);
   let order = ps;
   let receivers: Participant[] = [];
-  const maxAttempts = party.organizerId ? 300 : 1;
+  const maxAttempts = selfIds.length > 0 ? 300 : 1;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     order = [...ps].sort(() => Math.random() - 0.5);
     receivers = order.map((_, i) => order[(i + 1) % order.length]);
-    if (!party.organizerId) break;
-    const idx = order.findIndex((p) => p.id === party.organizerId);
-    if (!receivers[idx].addedByAdmin) break;
+    const ok = selfIds.every((selfId) => {
+      const idx = order.findIndex((p) => p.id === selfId);
+      return receivers[idx].groupId !== order[idx].groupId;
+    });
+    if (ok) break;
   }
   order.forEach((p, i) => {
     p.receiverId = receivers[i].id;
@@ -218,6 +239,7 @@ export async function reveal(token: string): Promise<Mine | null> {
     if (!party || !me) continue;
     const receiver = me.revealed && me.receiverId ? party.participants.find((p) => p.id === me.receiverId) : undefined;
     return {
+      eventId: id,
       event: party.name,
       budget: party.budget,
       giver: me.name,

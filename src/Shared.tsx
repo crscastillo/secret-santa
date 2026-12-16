@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
-  cloudEnabled, createEvent, getEvent, joinEvent, addParticipant, removePerson, activateEvent, reveal, pickPaper,
+  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, activateEvent, reveal, pickPaper,
   type EventInfo, type Mine,
 } from "./cloud";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
@@ -353,6 +353,11 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
   const [me, setMe] = useState<Mine | null | undefined>(undefined);
   const [picking, setPicking] = useState(false);
   const [err, setErr] = useState("");
+  const [showAddGroup, setShowAddGroup] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [groupLinks, setGroupLinks] = useState<Record<string, string>>({});
+  const [copiedGroupName, setCopiedGroupName] = useState<string | null>(null);
   const load = useCallback(() => reveal(token).then(setMe).catch(() => setMe((c) => (c === undefined ? null : c))), [token]);
   useEffect(() => {
     load();
@@ -373,6 +378,63 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
         <p className="muted">{t.waitingActivate}</p>
         {fromJoin && <p className="pill">{t.keepPage}</p>}
         <button className="primary" onClick={load}>{t.refresh}</button>
+
+        {!showAddGroup ? (
+          <button className="ghost link center" onClick={() => setShowAddGroup(true)}>
+            {t.addGroupToggle}
+          </button>
+        ) : (
+          <>
+            <form
+              className="add"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!groupName.trim()) return;
+                const n = groupName.trim();
+                setGroupBusy(true);
+                setErr("");
+                try {
+                  const r = await addToGroup(me.eventId, token, n);
+                  setGroupLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${r.token}` }));
+                  setGroupName("");
+                } catch (e2) {
+                  setErr(errText(t, e2));
+                }
+                setGroupBusy(false);
+              }}
+            >
+              <input
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+                placeholder={t.addPersonName}
+                aria-label={t.addPersonName}
+                autoCapitalize="words"
+                maxLength={40}
+              />
+              <button type="submit" disabled={groupBusy || !groupName.trim()}>{t.add}</button>
+            </form>
+            {Object.entries(groupLinks).map(([n, link]) => (
+              <p key={n} className="muted small">
+                {n}{" "}
+                <button
+                  aria-label={`${t.copyLink} ${n}`}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(link);
+                      setCopiedGroupName(n);
+                      setTimeout(() => setCopiedGroupName((c) => (c === n ? null : c)), 1800);
+                    } catch {}
+                  }}
+                >
+                  {copiedGroupName === n ? "✓" : "🔗"}
+                </button>
+              </p>
+            ))}
+            {Object.keys(groupLinks).length > 0 && <p className="muted small">{t.manualLinkHint}</p>}
+            <p className="muted small">{t.excludeHint}</p>
+          </>
+        )}
+        {err && <p className="hint">{err}</p>}
       </section>
     );
 
