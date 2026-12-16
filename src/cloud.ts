@@ -91,7 +91,7 @@ export interface Mine {
   active: boolean;
   picked: boolean;
   receiver: string | null;
-  /** How many papers to show on the picking screen: people outside my own group, i.e. the real candidates. */
+  /** How many papers to show on the picking screen: the real candidates I could have gotten. */
   papers: number;
 }
 export interface GroupMate {
@@ -190,16 +190,29 @@ export async function removePerson(id: string, admin: string, name: string): Pro
 }
 
 /**
+ * Everyone the organizer typed into the admin form shares the single ADMIN_GROUP bucket,
+ * whoever actually added them — it's bookkeeping, not a real household, so excluding it
+ * wholesale would mean nobody in an all-admin-added party could ever match anybody (the
+ * usual case, since there'd be no one left outside the bucket). Only the organizer's own
+ * entry (if she plays) has a personal reason to dodge it. Every other group — a self-joiner
+ * and whoever she added without a phone — is a real household, so everyone in it, not just
+ * whoever happened to type the names in, gets to dodge their own groupmates.
+ */
+function protectedFromOwnGroup(p: Participant): boolean {
+  return p.isSelf || p.groupId !== ADMIN_GROUP;
+}
+
+/**
  * Organizer opens the picking phase. The full match-up is drawn right now (a random
  * cyclic shuffle — nobody gets themselves) but kept hidden per person until they pick
  * their own paper; "picking" only reveals an already-fixed match, so no one's result
  * can change after they've seen it.
  *
- * Anyone who added groupmates (the organizer on the admin page, or an invitee who added
- * people without a phone) gets, via rejection sampling over a few hundred reshuffles, a
- * best-effort guarantee that her own match isn't one of her own groupmates — picking a
- * name you just typed in yourself isn't much of a surprise. When that can't be satisfied
- * (e.g. every player was added by the same person), we fall back to a plain derangement.
+ * Everyone in a real group (see protectedFromOwnGroup) gets, via rejection sampling over
+ * a few hundred reshuffles, a best-effort guarantee that her own match isn't one of her
+ * own groupmates — picking a name you already know isn't much of a surprise. When that
+ * can't be satisfied (e.g. every player was added by the same person), we fall back to a
+ * plain derangement.
  */
 export async function activateEvent(id: string, admin: string): Promise<null> {
   const party = await getParty(id);
@@ -208,15 +221,15 @@ export async function activateEvent(id: string, admin: string): Promise<null> {
   if (party.participants.length < 3) throw new CloudError("too_few");
 
   const ps = party.participants;
-  const selfIds = ps.filter((p) => p.isSelf).map((p) => p.id);
+  const protectedIds = ps.filter(protectedFromOwnGroup).map((p) => p.id);
   let order = ps;
   let receivers: Participant[] = [];
-  const maxAttempts = selfIds.length > 0 ? 300 : 1;
+  const maxAttempts = protectedIds.length > 0 ? 300 : 1;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     order = [...ps].sort(() => Math.random() - 0.5);
     receivers = order.map((_, i) => order[(i + 1) % order.length]);
-    const ok = selfIds.every((selfId) => {
-      const idx = order.findIndex((p) => p.id === selfId);
+    const ok = protectedIds.every((pid) => {
+      const idx = order.findIndex((p) => p.id === pid);
       return receivers[idx].groupId !== order[idx].groupId;
     });
     if (ok) break;
@@ -250,7 +263,12 @@ export async function reveal(token: string): Promise<Mine | null> {
     const me = party?.participants.find((p) => p.token === token);
     if (!party || !me) continue;
     const receiver = me.revealed && me.receiverId ? party.participants.find((p) => p.id === me.receiverId) : undefined;
-    const otherCount = party.participants.filter((p) => p.groupId !== me.groupId).length;
+    // Only show a group-shrunk count for someone who actually gets that protection (see
+    // protectedFromOwnGroup) — otherwise every candidate but herself is genuinely in play.
+    const outsideGroup = party.participants.filter((p) => p.groupId !== me.groupId).length;
+    const papers = protectedFromOwnGroup(me) && outsideGroup > 0
+      ? outsideGroup
+      : Math.max(party.participants.length - 1, 1);
     return {
       eventId: id,
       event: party.name,
@@ -259,7 +277,7 @@ export async function reveal(token: string): Promise<Mine | null> {
       active: party.activatedAt !== null,
       picked: me.revealed,
       receiver: receiver ? receiver.name : null,
-      papers: otherCount > 0 ? otherCount : Math.max(party.participants.length - 1, 1),
+      papers,
     };
   }
   return null;
