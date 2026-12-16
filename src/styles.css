@@ -95,3 +95,7 @@ button, .primary, .ghost { font: inherit; cursor: pointer; }
 .party-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .party-remove { flex-shrink: 0; border: 0; background: transparent; color: var(--mute); font-size: 20px; line-height: 1; width: 36px; height: 36px; border-radius: 50%; }
 .ghost.link.center { text-align: center; text-decoration: none; margin-top: -4px; }
+.papers { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.paper { border: 0; background: transparent; font-size: 56px; line-height: 1; padding: 4px; transition: transform .15s; }
+.paper:active { transform: scale(.9); }
+.paper:disabled { opacity: .5; }

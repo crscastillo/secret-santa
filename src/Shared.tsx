@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
-  cloudEnabled, createEvent, getEvent, joinEvent, removePerson, drawEvent, reveal,
+  cloudEnabled, createEvent, getEvent, joinEvent, addParticipant, removePerson, activateEvent, reveal, pickPaper,
   type EventInfo, type Mine,
 } from "./cloud";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
@@ -10,7 +10,7 @@ import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntr
 function errText(t: Dict, e: unknown): string {
   const m = e instanceof Error ? e.message : "";
   if (m === "name_taken") return t.errNameTaken;
-  if (m === "already_drawn") return t.errDrawn;
+  if (m === "already_started") return t.errStarted;
   if (m === "full") return t.errFull;
   if (m === "not_found") return t.errNotFound;
   if (m === "too_few") return t.errTooFew;
@@ -78,6 +78,9 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
+  const [links, setLinks] = useState<Record<string, string>>({});
+  const [copiedName, setCopiedName] = useState<string | null>(null);
   const url = `${base()}#/e/${id}`;
 
   if (ev === undefined) return <section className="card center"><div className="big">🎁</div></section>;
@@ -127,34 +130,90 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         {t.whatsapp}
       </a>
 
+      {!ev.active && (
+        <form
+          className="add"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            const n = name.trim();
+            await act(async () => {
+              const r = await addParticipant(id, admin, n);
+              setLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${r.token}` }));
+            });
+            setName("");
+          }}
+        >
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t.addPersonName}
+            aria-label={t.addPersonName}
+            autoCapitalize="words"
+            maxLength={40}
+          />
+          <button type="submit" disabled={busy || !name.trim()}>{t.add}</button>
+        </form>
+      )}
+
       <div className="count">{t.people(ev.participants.length)}</div>
       {ev.participants.length === 0 && <p className="muted">{t.waitingFor}</p>}
       <ul className="chips">
         {ev.participants.map((n) => (
           <li key={n}>
             {n}
-            {!ev.drawn && (
-              <button aria-label={`${t.remove} ${n}`} disabled={busy} onClick={() => act(() => removePerson(id, admin, n))}>
+            {links[n] && (
+              <button
+                aria-label={`${t.copyLink} ${n}`}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(links[n]);
+                    setCopiedName(n);
+                    setTimeout(() => setCopiedName((c) => (c === n ? null : c)), 1800);
+                  } catch {}
+                }}
+              >
+                {copiedName === n ? "✓" : "🔗"}
+              </button>
+            )}
+            {!ev.active && (
+              <button
+                aria-label={`${t.remove} ${n}`}
+                disabled={busy}
+                onClick={() =>
+                  act(async () => {
+                    await removePerson(id, admin, n);
+                    setLinks((cur) => {
+                      const { [n]: _drop, ...rest } = cur;
+                      return rest;
+                    });
+                  })
+                }
+              >
                 ×
               </button>
             )}
           </li>
         ))}
       </ul>
+      {Object.keys(links).length > 0 && <p className="muted small">{t.manualLinkHint}</p>}
 
       {err && <p className="hint">{err}</p>}
       {ev.drawn ? (
         <p className="pill">✅ {t.drawnOk}</p>
+      ) : ev.active ? (
+        <p className="pill">🎴 {t.pickingProgress(ev.pickedCount, ev.participants.length)}</p>
       ) : (
         <>
           {ev.participants.length < 3 && <p className="hint">{t.minPeople}</p>}
           <button
             className="primary"
             disabled={busy || ev.participants.length < 3}
-            onClick={() => act(() => drawEvent(id, admin))}
+            onClick={() => act(() => activateEvent(id, admin))}
           >
-            {t.drawNow}
+            {t.activateNow}
           </button>
+          <p className="muted small">{t.activateHint}</p>
         </>
       )}
     </section>
@@ -202,7 +261,7 @@ export function Join({ t, id }: { t: Dict; id: string }) {
   if (token) return <TokenReveal t={t} token={token} fromJoin />;
   if (ev === undefined) return <section className="card center"><div className="big">🎁</div></section>;
   if (ev === null) return <NotFound t={t} />;
-  if (ev.drawn)
+  if (ev.active)
     return (
       <section className="card center">
         <div className="big">🔒</div>
@@ -257,9 +316,11 @@ export function Join({ t, id }: { t: Dict; id: string }) {
   );
 }
 
-/** Shows a participant's match from their private token (or "not drawn yet"). */
+/** Shows a participant's match from their private token: wait for activation, pick a paper, then reveal. */
 export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fromJoin?: boolean }) {
   const [me, setMe] = useState<Mine | null | undefined>(undefined);
+  const [picking, setPicking] = useState(false);
+  const [err, setErr] = useState("");
   const load = useCallback(() => reveal(token).then(setMe).catch(() => setMe((c) => (c === undefined ? null : c))), [token]);
   useEffect(() => {
     load();
@@ -267,16 +328,51 @@ export function TokenReveal({ t, token, fromJoin }: { t: Dict; token: string; fr
 
   if (me === undefined) return <section className="card center"><div className="big">🎁</div></section>;
   if (me === null) return <Reveal t={t} p={null} />;
-  if (!me.drawn || !me.receiver)
+
+  if (me.picked && me.receiver)
+    return <Reveal t={t} p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }} />;
+
+  if (!me.active)
     return (
       <section className="card center">
         <div className="big">⏳</div>
         <h1>{t.joinedTitle(me.giver)}</h1>
         {me.event && <div className="progress">{me.event}</div>}
-        <p className="muted">{t.notDrawn}</p>
+        <p className="muted">{t.waitingActivate}</p>
         {fromJoin && <p className="pill">{t.keepPage}</p>}
         <button className="primary" onClick={load}>{t.refresh}</button>
       </section>
     );
-  return <Reveal t={t} p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }} />;
+
+  return (
+    <section className="card center">
+      <h1>{t.pickTitle(me.giver)}</h1>
+      {me.event && <div className="progress">{me.event}</div>}
+      <p className="muted">{t.pickPrompt}</p>
+      <div className="papers">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <button
+            key={i}
+            className="paper"
+            disabled={picking}
+            aria-label={t.pickButton}
+            onClick={async () => {
+              setPicking(true);
+              setErr("");
+              try {
+                await pickPaper(token);
+                await load();
+              } catch (e) {
+                setErr(errText(t, e));
+              }
+              setPicking(false);
+            }}
+          >
+            🎴
+          </button>
+        ))}
+      </div>
+      {err && <p className="hint">{err}</p>}
+    </section>
+  );
 }

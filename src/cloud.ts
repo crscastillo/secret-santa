@@ -18,12 +18,14 @@ interface Participant {
   name: string;
   token: string;
   receiverId: string | null;
+  revealed: boolean;
 }
 interface Party {
   id: string;
   adminToken: string;
   name: string;
   budget: string;
+  activatedAt: string | null;
   drawnAt: string | null;
   participants: Participant[];
 }
@@ -59,14 +61,17 @@ async function putParty(party: Party): Promise<void> {
 export interface EventInfo {
   name: string;
   budget: string;
+  active: boolean;
   drawn: boolean;
   participants: string[];
+  pickedCount: number;
 }
 export interface Mine {
   event: string;
   budget: string;
   giver: string;
-  drawn: boolean;
+  active: boolean;
+  picked: boolean;
   receiver: string | null;
 }
 
@@ -76,6 +81,7 @@ export async function createEvent(name: string, budget: string): Promise<{ id: s
     adminToken: uid(),
     name: (name ?? "").trim().slice(0, 50),
     budget: (budget ?? "").trim().slice(0, 20),
+    activatedAt: null,
     drawnAt: null,
     participants: [],
   };
@@ -89,15 +95,15 @@ export async function getEvent(id: string): Promise<EventInfo | null> {
   return {
     name: party.name,
     budget: party.budget,
+    active: party.activatedAt !== null,
     drawn: party.drawnAt !== null,
     participants: party.participants.map((p) => p.name),
+    pickedCount: party.participants.filter((p) => p.revealed).length,
   };
 }
 
-export async function joinEvent(id: string, name: string): Promise<{ token: string }> {
-  const party = await getParty(id);
-  if (!party) throw new CloudError("not_found");
-  if (party.drawnAt !== null) throw new CloudError("already_drawn");
+function addToParty(party: Party, name: string): string {
+  if (party.activatedAt !== null) throw new CloudError("already_started");
   if (party.participants.length >= 100) throw new CloudError("full");
   const n = (name ?? "").trim().slice(0, 40);
   if (!n) throw new CloudError("bad_name");
@@ -105,36 +111,52 @@ export async function joinEvent(id: string, name: string): Promise<{ token: stri
     throw new CloudError("name_taken");
   }
   const token = uid();
-  party.participants.push({ id: uid(), name: n, token, receiverId: null });
+  party.participants.push({ id: uid(), name: n, token, receiverId: null, revealed: false });
+  return token;
+}
+
+export async function joinEvent(id: string, name: string): Promise<{ token: string }> {
+  const party = await getParty(id);
+  if (!party) throw new CloudError("not_found");
+  const token = addToParty(party, name);
+  await putParty(party);
+  return { token };
+}
+
+/** Organizer adds someone who can't join themselves. Returns their personal token to share. */
+export async function addParticipant(id: string, admin: string, name: string): Promise<{ token: string }> {
+  const party = await getParty(id);
+  if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
+  const token = addToParty(party, name);
   await putParty(party);
   return { token };
 }
 
 export async function removePerson(id: string, admin: string, name: string): Promise<null> {
   const party = await getParty(id);
-  if (!party || party.adminToken !== admin || party.drawnAt !== null) throw new CloudError("forbidden");
+  if (!party || party.adminToken !== admin || party.activatedAt !== null) throw new CloudError("forbidden");
   party.participants = party.participants.filter((p) => p.name !== name);
   await putParty(party);
   return null;
 }
 
-export async function drawEvent(id: string, admin: string): Promise<null> {
+/**
+ * Organizer opens the picking phase. The full match-up is drawn right now (a random
+ * cyclic shuffle — nobody gets themselves) but kept hidden per person until they pick
+ * their own paper; "picking" only reveals an already-fixed match, so no one's result
+ * can change after they've seen it.
+ */
+export async function activateEvent(id: string, admin: string): Promise<null> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
-  if (party.drawnAt !== null) throw new CloudError("already_drawn");
-  const ps = party.participants;
-  if (ps.length < 3) throw new CloudError("too_few");
-
-  // Shuffle, then each person gives to the next in the cycle (nobody gets themself).
-  const order = [...ps];
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  for (let i = 0; i < order.length; i++) {
-    order[i].receiverId = order[(i + 1) % order.length].id;
-  }
-  party.drawnAt = new Date().toISOString();
+  if (party.activatedAt !== null) throw new CloudError("already_started");
+  if (party.participants.length < 3) throw new CloudError("too_few");
+  const shuffled = [...party.participants].sort(() => Math.random() - 0.5);
+  shuffled.forEach((p, i) => {
+    p.receiverId = shuffled[(i + 1) % shuffled.length].id;
+    p.revealed = false;
+  });
+  party.activatedAt = new Date().toISOString();
   await putParty(party);
   return null;
 }
@@ -158,14 +180,34 @@ export async function reveal(token: string): Promise<Mine | null> {
     const party = await getParty(id);
     const me = party?.participants.find((p) => p.token === token);
     if (!party || !me) continue;
-    const receiver = me.receiverId ? party.participants.find((p) => p.id === me.receiverId) : undefined;
+    const receiver = me.revealed && me.receiverId ? party.participants.find((p) => p.id === me.receiverId) : undefined;
     return {
       event: party.name,
       budget: party.budget,
       giver: me.name,
-      drawn: party.drawnAt !== null,
+      active: party.activatedAt !== null,
+      picked: me.revealed,
       receiver: receiver ? receiver.name : null,
     };
   }
   return null;
+}
+
+/** Reveal my already-drawn match. Idempotent — picking again just re-shows the same result. */
+export async function pickPaper(token: string): Promise<{ receiver: string }> {
+  const ids = await listPartyIds();
+  for (const id of ids) {
+    const party = await getParty(id);
+    const me = party?.participants.find((p) => p.token === token);
+    if (!party || !me) continue;
+    if (party.activatedAt === null) throw new CloudError("not_active");
+    if (!me.revealed) {
+      me.revealed = true;
+      if (party.participants.every((p) => p.revealed)) party.drawnAt = new Date().toISOString();
+      await putParty(party);
+    }
+    const target = party.participants.find((p) => p.id === me.receiverId)!;
+    return { receiver: target.name };
+  }
+  throw new CloudError("not_found");
 }
