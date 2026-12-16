@@ -1,9 +1,10 @@
-// Thin client for Supabase Storage: each party is one JSON file in the
-// "secret-santa" bucket (see supabase/secret_santa_bucket.sql). No security —
-// anyone with the project's URL/key can read or write any party file.
+// Thin client for Supabase: each party is one row's jsonb "data" column in the
+// "secret_santa_parties" table (see supabase/secret_santa_table.sql), read and
+// written directly by the browser through PostgREST. No security — anyone with
+// the project's URL/key can read or write any party row.
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, "");
 const KEY = import.meta.env.VITE_SUPABASE_KEY as string | undefined;
-const BUCKET = "secret-santa";
+const TABLE = "secret_santa_parties";
 
 export const cloudEnabled = Boolean(URL_ && KEY);
 
@@ -41,30 +42,28 @@ interface Party {
   participants: Participant[];
 }
 
-const objectUrl = (id: string) => `${URL_}/storage/v1/object/${BUCKET}/${id}.json`;
+const tableUrl = (query?: string) => `${URL_}/rest/v1/${TABLE}${query ? `?${query}` : ""}`;
 
 async function getParty(id: string): Promise<Party | null> {
-  const res = await fetch(objectUrl(id), { headers: { apikey: KEY! } });
-  if (!res.ok) {
-    // Storage returns HTTP 400 with {"statusCode":"404", error:"not_found"} for a
-    // missing object, not an HTTP 404 — check the body, not just the status line.
-    const body = await res.json().catch(() => null);
-    if (res.status === 404 || body?.statusCode === "404" || body?.error === "not_found") return null;
-    throw new CloudError("error");
-  }
-  return (await res.json()) as Party;
+  const res = await fetch(tableUrl(`id=eq.${id}&select=data`), {
+    headers: { apikey: KEY!, Authorization: `Bearer ${KEY}` },
+  });
+  if (!res.ok) throw new CloudError("error");
+  const rows = (await res.json()) as { data: Party }[];
+  return rows.length > 0 ? rows[0].data : null;
 }
 
 async function putParty(party: Party): Promise<void> {
-  const res = await fetch(objectUrl(party.id), {
+  const res = await fetch(tableUrl(), {
     method: "POST",
     headers: {
       apikey: KEY!,
       Authorization: `Bearer ${KEY}`,
       "Content-Type": "application/json",
-      "x-upsert": "true",
+      // Upsert by the primary key (id) instead of erroring on an existing row.
+      Prefer: "resolution=merge-duplicates,return=minimal",
     },
-    body: JSON.stringify(party),
+    body: JSON.stringify({ id: party.id, data: party, updated_at: new Date().toISOString() }),
   });
   if (!res.ok) throw new CloudError("error");
 }
