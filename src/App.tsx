@@ -5,6 +5,7 @@ import { Reveal } from "./Reveal";
 import { Join, Admin, Matches, TokenReveal, InviteButton, MyEvents } from "./Shared";
 import { cloudEnabled } from "./cloud";
 import { listMyParties } from "./myEvents";
+import { currencyOptions, formatBudget } from "./currency";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -123,7 +124,12 @@ function Organizer({ t }: { t: Dict }) {
   }, []);
   const [names, setNames] = useState<string[]>(saved.names ?? []);
   const [event, setEvent] = useState<string>(saved.event ?? "");
-  const [budget, setBudget] = useState<string>(saved.budget ?? "");
+  const currencies = useMemo(currencyOptions, []);
+  const [amount, setAmount] = useState<string>(saved.amount ?? "");
+  const [currency, setCurrency] = useState<string>(
+    currencies.includes(saved.currency) ? saved.currency : currencies[currencies.length - 1]
+  );
+  const budget = formatBudget(amount, currency);
   const [input, setInput] = useState("");
   const [screen, setScreen] = useState<Screen>("setup");
   const [pairs, setPairs] = useState<Record<string, string>>({});
@@ -132,9 +138,9 @@ function Organizer({ t }: { t: Dict }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ names, event, budget }));
+      localStorage.setItem(STORE, JSON.stringify({ names, event, amount, currency }));
     } catch {}
-  }, [names, event, budget]);
+  }, [names, event, amount, currency]);
 
   const add = () => {
     // allow pasting several names separated by commas / new lines
@@ -193,7 +199,7 @@ function Organizer({ t }: { t: Dict }) {
                   variant="outline"
                   onClick={() => {
                     setEvent("");
-                    setBudget("");
+                    setAmount("");
                     setShowCreate(true);
                   }}
                 >
@@ -209,7 +215,7 @@ function Organizer({ t }: { t: Dict }) {
                     </label>
                     <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
                       {t.budget}
-                      <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
+                      <BudgetField t={t} amount={amount} setAmount={setAmount} currency={currency} setCurrency={setCurrency} currencies={currencies} />
                     </label>
                   </div>
                   <InviteButton t={t} event={event} budget={budget} primary />
@@ -289,7 +295,7 @@ function Organizer({ t }: { t: Dict }) {
                 </label>
                 <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
                   {t.budget}
-                  <Input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder={t.budgetPlaceholder} maxLength={20} />
+                  <BudgetField t={t} amount={amount} setAmount={setAmount} currency={currency} setCurrency={setCurrency} currencies={currencies} />
                 </label>
               </div>
             )}
@@ -339,6 +345,58 @@ function HowItWorks({ t }: { t: Dict }) {
         </details>
       </CardContent>
     </Card>
+  );
+}
+
+function BudgetField({
+  t,
+  amount,
+  setAmount,
+  currency,
+  setCurrency,
+  currencies,
+}: {
+  t: Dict;
+  amount: string;
+  setAmount: (v: string) => void;
+  currency: string;
+  setCurrency: (v: string) => void;
+  currencies: string[];
+}) {
+  return (
+    <div className="flex gap-2">
+      <Input
+        value={amount}
+        onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+        placeholder={t.budgetPlaceholder}
+        inputMode="numeric"
+        maxLength={9}
+        className="flex-1"
+      />
+      {currencies.length > 1 ? (
+        <div role="radiogroup" aria-label={t.currency} className="flex shrink-0 rounded-xl border border-input p-1">
+          {currencies.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={currency === c}
+              onClick={() => setCurrency(c)}
+              className={cn(
+                "rounded-lg px-3 text-sm font-bold transition",
+                currency === c ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+              )}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span className="grid shrink-0 place-items-center rounded-xl border border-input px-3 text-sm font-bold text-muted-foreground">
+          {currency}
+        </span>
+      )}
+    </div>
   );
 }
 
