@@ -4,6 +4,7 @@ import { draw, encode, decode, type Payload } from "./draw";
 import { Reveal } from "./Reveal";
 import { Join, Admin, Matches, TokenReveal, InviteButton, MyEvents } from "./Shared";
 import { cloudEnabled } from "./cloud";
+import { listMyParties } from "./myEvents";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -207,6 +208,8 @@ function Organizer({ t }: { t: Dict }) {
         </CardContent>
       </Card>
 
+      {cloudEnabled && !showLocal && <HowItWorks t={t} />}
+
       {showLocal && (
         <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
           <CardHeader>
@@ -287,6 +290,37 @@ function Organizer({ t }: { t: Dict }) {
         </Card>
       )}
     </>
+  );
+}
+
+function HowItWorks({ t }: { t: Dict }) {
+  // Open by default for first-time visitors (no saved parties yet).
+  const firstVisit = useMemo(() => listMyParties().length === 0, []);
+  return (
+    <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+      <CardContent>
+        <details open={firstVisit} className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-lg font-extrabold">
+            {t.howTitle}
+            <span className="text-muted-foreground transition-transform group-open:rotate-180">▾</span>
+          </summary>
+          <ol className="mt-4 grid gap-4">
+            {t.howSteps.map(([icon, title, body], i) => (
+              <li key={i} className="flex gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-xl">{icon}</span>
+                <span>
+                  <b className="block">
+                    {i + 1}. {title}
+                  </b>
+                  <small className="block text-sm text-muted-foreground">{body}</small>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-4 rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">📱 {t.howLocal}</p>
+        </details>
+      </CardContent>
+    </Card>
   );
 }
 

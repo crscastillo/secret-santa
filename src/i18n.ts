@@ -110,6 +110,15 @@ export const dict = {
     quickDrawToggle: "📱 Or draw without creating a party",
     localDrawTitle: "Quick draw on this device",
     localDrawSub: "No account, no link — add names and draw right here.",
+    howTitle: "❓ How it works",
+    howSteps: [
+      ["🎉", "Create a party", "Give it a name and a budget if you like. No sign-up needed."],
+      ["🔗", "Share the invite link", "Send it to your group. Everyone types their own name. Add anyone without a phone yourself."],
+      ["▶️", "Activate when everyone's in", "Tap Activate. Now each person can pick a paper."],
+      ["🎴", "Everyone picks a paper", "Each person opens their page and taps a paper with a hidden name — never their own."],
+      ["🤫", "Keep it secret!", "Buy a gift for the name you got. Lost a link? The organizer can see all matches."],
+    ] as const,
+    howLocal: "No internet or in a hurry? Use the quick draw and pass the phone around.",
   },
   es: {
     title: "Amigo Secreto",
@@ -220,6 +229,15 @@ export const dict = {
     quickDrawToggle: "📱 O sortea sin crear una fiesta",
     localDrawTitle: "Sorteo rápido en este dispositivo",
     localDrawSub: "Sin cuenta ni enlace: añade nombres y sortea aquí mismo.",
+    howTitle: "❓ ¿Cómo funciona?",
+    howSteps: [
+      ["🎉", "Crea una fiesta", "Ponle nombre y presupuesto si quieres. Sin registro."],
+      ["🔗", "Comparte el enlace de invitación", "Envíalo a tu grupo. Cada quien escribe su nombre. Añade tú a quien no tenga teléfono."],
+      ["▶️", "Activa cuando estén todos", "Toca Activar. Ahora cada persona puede elegir un papel."],
+      ["🎴", "Cada quien elige un papel", "Cada persona abre su página y toca un papel con un nombre oculto — nunca el suyo."],
+      ["🤫", "¡Guarda el secreto!", "Compra un regalo para quien te tocó. ¿Alguien perdió su enlace? El organizador puede ver todos los emparejamientos."],
+    ] as const,
+    howLocal: "¿Sin internet o con prisa? Usa el sorteo rápido y pasa el móvil.",
   },
 } as const;
 
