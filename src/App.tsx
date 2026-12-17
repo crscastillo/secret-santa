@@ -61,12 +61,30 @@ export default function App() {
           >
             🎅 {t.title}
           </a>
-          <button
-            className="rounded-full bg-white/20 px-3.5 py-2 text-sm font-bold text-primary-foreground backdrop-blur transition hover:bg-white/30 active:scale-95"
-            onClick={() => setLang(lang === "en" ? "es" : "en")}
+          <div
+            role="radiogroup"
+            aria-label="Language / Idioma"
+            className="flex items-center gap-0.5 rounded-full bg-white/20 p-1 backdrop-blur"
           >
-            {t.lang}
-          </button>
+            <span className="pl-1.5 pr-0.5 text-sm" aria-hidden>🌐</span>
+            {(["en", "es"] as const).map((l) => (
+              <button
+                key={l}
+                role="radio"
+                aria-checked={lang === l}
+                aria-label={l === "en" ? "English" : "Español"}
+                onClick={() => setLang(l)}
+                className={cn(
+                  "rounded-full px-3 py-1.5 text-sm font-bold transition active:scale-95",
+                  lang === l
+                    ? "bg-white text-primary shadow-sm"
+                    : "text-primary-foreground hover:bg-white/20"
+                )}
+              >
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
         </header>
         <main className="flex flex-1 flex-col gap-5">
           {route.k === "home" && <Organizer t={t} />}
