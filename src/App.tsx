@@ -221,6 +221,7 @@ function Organizer({ t }: { t: Dict }) {
                     setEvent("");
                     setAmount("");
                     setShowCreate(true);
+                    setShowLocal(false);
                   }}
                 >
                   ➕ {t.startParty}
@@ -244,7 +245,19 @@ function Organizer({ t }: { t: Dict }) {
                   </Button>
                 </>
               )}
-              <Button variant="link" className="mx-auto" onClick={() => setShowLocal((v) => !v)}>
+              <Button
+                variant="link"
+                className="mx-auto"
+                onClick={() => {
+                  if (!showLocal) {
+                    // Switching to quick draw: close and clear the half-filled party form.
+                    setShowCreate(false);
+                    setEvent("");
+                    setAmount("");
+                  }
+                  setShowLocal((v) => !v);
+                }}
+              >
                 {showLocal ? `← ${t.back}` : t.quickDrawToggle}
               </Button>
             </>
