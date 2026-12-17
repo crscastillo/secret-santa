@@ -79,6 +79,35 @@ function groupsOf(people: Person[]): { key: string; members: Person[] }[] {
 
 const pageUrl = (hash: string) => `${location.origin}${location.pathname}${hash}`;
 
+/** Shares the link on phones (share sheet) and copies it elsewhere. Clipboard only, nothing stored. */
+function SendLink({ url, text, label, size = "sm" }: { url: string; text: string; label: string; size?: "sm" | "xs" }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button
+      size={size}
+      variant="outline"
+      title={url}
+      onClick={async () => {
+        if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+          try {
+            await navigator.share({ text, url });
+            return;
+          } catch (e) {
+            if ((e as Error).name === "AbortError") return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(url);
+          setDone(true);
+          setTimeout(() => setDone(false), 1800);
+        } catch {}
+      }}
+    >
+      {done ? "Copied ✓" : label}
+    </Button>
+  );
+}
+
 function AllParties() {
   const [parties, setParties] = useState<SuperParty[] | null>(null);
   const [err, setErr] = useState("");
@@ -138,6 +167,14 @@ function AllParties() {
                 🛠️ Open organizer page
               </a>
             </Button>
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{pageUrl(`#/e/${p.id}`)}</span>
+              <SendLink
+                url={pageUrl(`#/e/${p.id}`)}
+                text={`🎅 ${p.name ? p.name + ": " : ""}join our Secret Santa!`}
+                label="📨 Copy invite link"
+              />
+            </div>
             {p.people.length === 0 ? (
               <p className="text-sm text-muted-foreground">No one has joined yet.</p>
             ) : (
@@ -183,6 +220,12 @@ function AllParties() {
                                 <span title={x.picked ? "Has picked" : "Hasn't picked yet"}>{x.picked ? "✅" : "⏳"}</span>
                               </>
                             )}
+                            <SendLink
+                              size="xs"
+                              url={pageUrl(`#/t/${p.id}.${x.token}`)}
+                              text={`🎅 ${p.name ? p.name + ": " : ""}${x.name}, this is your Secret Santa link:`}
+                              label="🔗"
+                            />
                             <Button size="xs" variant="secondary" asChild>
                               <a href={pageUrl(`#/t/${p.id}.${x.token}`)} target="_blank" rel="noopener noreferrer">
                                 {p.activated && !x.picked ? "Pick" : "Open"}
