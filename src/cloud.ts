@@ -316,12 +316,13 @@ export async function pickPaper(id: string, token: string): Promise<{ receiver: 
 
 export interface SuperParty {
   id: string;
+  adminToken: string;
   name: string;
   budget: string;
   updatedAt: string;
   activated: boolean;
   allPicked: boolean;
-  people: { name: string; group: string; isSelf: boolean; receiver: string | null; picked: boolean }[];
+  people: { name: string; token: string; group: string; isSelf: boolean; receiver: string | null; picked: boolean }[];
 }
 
 /** Super-user view (#/super): every party in the table with its full match-up. */
@@ -336,6 +337,7 @@ export async function listAllParties(): Promise<SuperParty[]> {
     const ps = p.participants ?? [];
     return {
       id,
+      adminToken: p.adminToken,
       name: p.name,
       budget: p.budget,
       updatedAt: updated_at,
@@ -343,6 +345,7 @@ export async function listAllParties(): Promise<SuperParty[]> {
       allPicked: p.drawnAt !== null,
       people: ps.map((x) => ({
         name: x.name,
+        token: x.token,
         group: x.groupId === ADMIN_GROUP ? "organizer" : x.groupId,
         isSelf: x.isSelf,
         receiver: ps.find((r) => r.id === x.receiverId)?.name ?? null,

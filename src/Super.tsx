@@ -64,6 +64,8 @@ function PinGate({ onOk }: { onOk: () => void }) {
   );
 }
 
+const pageUrl = (hash: string) => `${location.origin}${location.pathname}${hash}`;
+
 function AllParties() {
   const [parties, setParties] = useState<SuperParty[] | null>(null);
   const [err, setErr] = useState("");
@@ -118,6 +120,11 @@ function AllParties() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            <Button size="sm" variant="outline" asChild>
+              <a href={pageUrl(`#/a/${p.id}.${p.adminToken}`)} target="_blank" rel="noopener noreferrer">
+                🛠️ Open organizer page
+              </a>
+            </Button>
             {p.people.length === 0 ? (
               <p className="text-sm text-muted-foreground">No one has joined yet.</p>
             ) : (
@@ -140,6 +147,11 @@ function AllParties() {
                         <span title={x.picked ? "Has picked" : "Hasn't picked yet"}>{x.picked ? "✅" : "⏳"}</span>
                       </>
                     )}
+                    <Button size="xs" variant="secondary" asChild>
+                      <a href={pageUrl(`#/t/${p.id}.${x.token}`)} target="_blank" rel="noopener noreferrer">
+                        {p.activated && !x.picked ? "Pick" : "Open"}
+                      </a>
+                    </Button>
                   </li>
                 ))}
               </ul>
