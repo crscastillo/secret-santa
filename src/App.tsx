@@ -75,6 +75,17 @@ export default function App() {
           {route.k === "matches" && <Matches t={t} id={route.id} admin={route.admin} />}
           {route.k === "token" && <TokenReveal t={t} id={route.id} token={route.token} />}
         </main>
+        <footer className="pt-4 text-center text-xs text-muted-foreground">
+          {t.devBy}{" "}
+          <a
+            className="font-semibold underline-offset-2 hover:underline"
+            href="https://fusiongridhq.com"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Fusion Grid
+          </a>
+        </footer>
       </div>
       <Snow />
     </div>
