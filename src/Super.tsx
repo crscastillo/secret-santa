@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 // Hidden super-user page at #/super: not linked from anywhere. The PIN lives only in
 // memory (nothing in localStorage/sessionStorage/cookies), so it's asked on every visit.
@@ -62,6 +63,18 @@ function PinGate({ onOk }: { onOk: () => void }) {
       </CardContent>
     </Card>
   );
+}
+
+type Person = SuperParty["people"][number];
+
+/** People grouped by who added them: organizer's group first, then each guest group;
+ * the leader (the one holding the link) first within each group. */
+function groupsOf(people: Person[]): { key: string; members: Person[] }[] {
+  const map = new Map<string, Person[]>();
+  for (const x of people) map.set(x.group, [...(map.get(x.group) ?? []), x]);
+  return [...map.entries()]
+    .sort(([a], [b]) => (a === "organizer" ? -1 : b === "organizer" ? 1 : 0))
+    .map(([key, members]) => ({ key, members: [...members].sort((a, b) => Number(b.isSelf) - Number(a.isSelf)) }));
 }
 
 const pageUrl = (hash: string) => `${location.origin}${location.pathname}${hash}`;
@@ -128,33 +141,60 @@ function AllParties() {
             {p.people.length === 0 ? (
               <p className="text-sm text-muted-foreground">No one has joined yet.</p>
             ) : (
-              <ul className="flex flex-col gap-1.5 text-sm">
-                {p.people.map((x) => (
-                  <li key={x.name} className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2">
-                    <span className="min-w-0 flex-1 truncate font-semibold">
-                      {x.name}
-                      {x.group === "organizer" && (
-                        <span className="font-normal text-muted-foreground"> · {x.isSelf ? "organizer" : "added by organizer"}</span>
-                      )}
-                      {x.group !== "organizer" && !x.isSelf && (
-                        <span className="font-normal text-muted-foreground"> · added by a guest</span>
-                      )}
-                    </span>
-                    {p.activated && (
-                      <>
-                        <span className="text-muted-foreground">→</span>
-                        <span className="min-w-0 flex-1 truncate font-semibold text-primary">{x.receiver ?? "—"}</span>
-                        <span title={x.picked ? "Has picked" : "Hasn't picked yet"}>{x.picked ? "✅" : "⏳"}</span>
-                      </>
-                    )}
-                    <Button size="xs" variant="secondary" asChild>
-                      <a href={pageUrl(`#/t/${p.id}.${x.token}`)} target="_blank" rel="noopener noreferrer">
-                        {p.activated && !x.picked ? "Pick" : "Open"}
-                      </a>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-col gap-3">
+                {groupsOf(p.people).map((g) => {
+                  const leader = g.members.find((x) => x.isSelf);
+                  const title =
+                    g.key === "organizer"
+                      ? "Organizer's group"
+                      : leader
+                        ? `${leader.name}'s group`
+                        : "Group with no leader";
+                  return (
+                    <div key={g.key} className="flex flex-col gap-1.5">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                        {title} · {g.members.length}
+                        {!leader && g.key !== "organizer" && (
+                          <Badge variant="outline" className="normal-case border-destructive/40 text-destructive">⚠️ nobody holds the group link</Badge>
+                        )}
+                      </div>
+                      <ul className="flex flex-col gap-1.5 text-sm">
+                        {g.members.map((x) => (
+                          <li
+                            key={x.name}
+                            className={cn(
+                              "flex items-center gap-2 rounded-lg px-3 py-2",
+                              x.isSelf ? "bg-primary/10 ring-1 ring-primary/30" : "bg-muted"
+                            )}
+                          >
+                            <span className="min-w-0 flex-1 truncate font-semibold">
+                              {x.isSelf && <span title="Group leader (has the link)">👑 </span>}
+                              {x.name}
+                              {x.isSelf && (
+                                <span className="font-normal text-muted-foreground">
+                                  {" "}· {g.key === "organizer" ? "organizer" : "leader"}
+                                </span>
+                              )}
+                            </span>
+                            {p.activated && (
+                              <>
+                                <span className="text-muted-foreground">→</span>
+                                <span className="min-w-0 flex-1 truncate font-semibold text-primary">{x.receiver ?? "—"}</span>
+                                <span title={x.picked ? "Has picked" : "Hasn't picked yet"}>{x.picked ? "✅" : "⏳"}</span>
+                              </>
+                            )}
+                            <Button size="xs" variant="secondary" asChild>
+                              <a href={pageUrl(`#/t/${p.id}.${x.token}`)} target="_blank" rel="noopener noreferrer">
+                                {p.activated && !x.picked ? "Pick" : "Open"}
+                              </a>
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </CardContent>
         </Card>
