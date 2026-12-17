@@ -313,3 +313,41 @@ export async function pickPaper(id: string, token: string): Promise<{ receiver: 
   const target = party.participants.find((p) => p.id === me.receiverId)!;
   return { receiver: target.name };
 }
+
+export interface SuperParty {
+  id: string;
+  name: string;
+  budget: string;
+  updatedAt: string;
+  activated: boolean;
+  allPicked: boolean;
+  people: { name: string; group: string; isSelf: boolean; receiver: string | null; picked: boolean }[];
+}
+
+/** Super-user view (#/super): every party in the table with its full match-up. */
+export async function listAllParties(): Promise<SuperParty[]> {
+  const res = await fetch(tableUrl("select=id,data,updated_at&order=updated_at.desc"), {
+    headers: { apikey: KEY!, Authorization: `Bearer ${KEY}` },
+    cache: "no-store",
+  });
+  if (!res.ok) throw new CloudError("error");
+  const rows = (await res.json()) as { id: string; data: Party; updated_at: string }[];
+  return rows.map(({ id, data: p, updated_at }) => {
+    const ps = p.participants ?? [];
+    return {
+      id,
+      name: p.name,
+      budget: p.budget,
+      updatedAt: updated_at,
+      activated: p.activatedAt !== null,
+      allPicked: p.drawnAt !== null,
+      people: ps.map((x) => ({
+        name: x.name,
+        group: x.groupId === ADMIN_GROUP ? "organizer" : x.groupId,
+        isSelf: x.isSelf,
+        receiver: ps.find((r) => r.id === x.receiverId)?.name ?? null,
+        picked: x.revealed,
+      })),
+    };
+  });
+}

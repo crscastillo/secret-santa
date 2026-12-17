@@ -3,6 +3,7 @@ import { Analytics, type BeforeSend } from "@vercel/analytics/react";
 import { dict, detectLang, saveLang, type Lang, type Dict } from "./i18n";
 import { draw, encode, decode, type Payload } from "./draw";
 import { Reveal } from "./Reveal";
+import { Super } from "./Super";
 import { Join, Admin, Matches, TokenReveal, InviteButton, MyEvents } from "./Shared";
 import { cloudEnabled } from "./cloud";
 import { listMyParties } from "./myEvents";
@@ -22,10 +23,12 @@ type Route =
   | { k: "join"; id: string }
   | { k: "admin"; id: string; admin: string }
   | { k: "matches"; id: string; admin: string }
-  | { k: "token"; id: string; token: string };
+  | { k: "token"; id: string; token: string }
+  | { k: "super" };
 
 function readRoute(): Route {
   const h = location.hash;
+  if (h === "#/super") return { k: "super" };
   let m = h.match(/^#\/r\/(.+)$/);
   if (m) return { k: "local", p: decode(m[1]) };
   m = h.match(/^#\/e\/([\w-]+)$/);
@@ -48,6 +51,7 @@ const ROUTE_PATH: Record<Route["k"], string> = {
   admin: "/admin",
   matches: "/matches",
   token: "/pick",
+  super: "/super",
 };
 
 // The tracking script reports the full URL; drop the hash (it holds the tokens) and
@@ -62,7 +66,11 @@ export default function App() {
   const t = dict[lang] as Dict;
   const [route, setRoute] = useState<Route>(readRoute);
 
-  useEffect(() => saveLang(lang), [lang]);
+  // On #/super nothing is written to the browser, not even the language choice.
+  useEffect(() => {
+    if (route.k === "super") document.documentElement.lang = lang;
+    else saveLang(lang);
+  }, [lang, route.k]);
   useEffect(() => {
     const on = () => setRoute(readRoute());
     window.addEventListener("hashchange", on);
@@ -113,6 +121,7 @@ export default function App() {
           {route.k === "admin" && <Admin t={t} id={route.id} admin={route.admin} />}
           {route.k === "matches" && <Matches t={t} id={route.id} admin={route.admin} />}
           {route.k === "token" && <TokenReveal t={t} id={route.id} token={route.token} />}
+          {route.k === "super" && <Super />}
         </main>
         <footer className="pt-4 text-center text-xs text-muted-foreground">
           {t.devBy}{" "}

@@ -1,0 +1,152 @@
+import { useEffect, useState } from "react";
+import { listAllParties, type SuperParty } from "./cloud";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+
+// Hidden super-user page at #/super: not linked from anywhere. The PIN lives only in
+// memory (nothing in localStorage/sessionStorage/cookies), so it's asked on every visit.
+// Only a salted SHA-256 of the PIN is in the bundle. This is a screen lock, not real
+// security: the data itself is readable with the public key (see cloud.ts).
+const PIN_HASH = "387aa872cbf48c9a76a037f9a7fc63387e1c065622d986fa9fabe87a789ce2b7";
+
+async function sha256(s: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function Super() {
+  const [unlocked, setUnlocked] = useState(false);
+  return unlocked ? <AllParties /> : <PinGate onOk={() => setUnlocked(true)} />;
+}
+
+function PinGate({ onOk }: { onOk: () => void }) {
+  const [pin, setPin] = useState("");
+  const [bad, setBad] = useState(false);
+  return (
+    <Card className="animate-in fade-in duration-300">
+      <CardContent className="items-center py-10 text-center">
+        <div className="text-5xl">🔒</div>
+        <form
+          className="flex w-full gap-2"
+          autoComplete="off"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if ((await sha256(`secret-santa-super:${pin}`)) === PIN_HASH) onOk();
+            else {
+              setBad(true);
+              setPin("");
+            }
+          }}
+        >
+          <Input
+            autoFocus
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            name="ss-super-pin"
+            value={pin}
+            onChange={(e) => {
+              setPin(e.target.value.replace(/\D/g, ""));
+              setBad(false);
+            }}
+            placeholder="PIN"
+            aria-label="PIN"
+            maxLength={8}
+            className="flex-1 text-center tracking-[0.5em]"
+          />
+          <Button type="submit" disabled={!pin}>OK</Button>
+        </form>
+        {bad && <p className="text-sm font-semibold text-destructive">Wrong PIN</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function AllParties() {
+  const [parties, setParties] = useState<SuperParty[] | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      setParties(await listAllParties());
+    } catch {
+      setErr("Couldn't load parties.");
+    }
+    setBusy(false);
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  const totalPeople = parties?.reduce((n, p) => n + p.people.length, 0) ?? 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>All parties</CardTitle>
+          <CardDescription>
+            {parties ? `${parties.length} parties · ${totalPeople} people` : "Loading…"}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" onClick={load} disabled={busy}>
+            {busy ? "Loading…" : "🔄 Refresh"}
+          </Button>
+          {err && <p className="text-sm font-semibold text-destructive">{err}</p>}
+        </CardContent>
+      </Card>
+
+      {parties?.map((p) => (
+        <Card key={p.id}>
+          <CardHeader>
+            <CardTitle className="text-lg">{p.name || "Untitled party"}</CardTitle>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge variant={p.allPicked ? "default" : p.activated ? "accent" : "secondary"}>
+                {p.allPicked ? "Everyone picked" : p.activated ? "Picking" : "Waiting to activate"}
+              </Badge>
+              {p.budget && <Badge variant="secondary">💰 {p.budget}</Badge>}
+              <Badge variant="secondary">{p.people.length} people</Badge>
+            </div>
+            <CardDescription className="text-xs">
+              Updated {new Date(p.updatedAt).toLocaleString()} · <span className="font-mono">{p.id}</span>
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {p.people.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No one has joined yet.</p>
+            ) : (
+              <ul className="flex flex-col gap-1.5 text-sm">
+                {p.people.map((x) => (
+                  <li key={x.name} className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2">
+                    <span className="min-w-0 flex-1 truncate font-semibold">
+                      {x.name}
+                      {x.group === "organizer" && (
+                        <span className="font-normal text-muted-foreground"> · {x.isSelf ? "organizer" : "added by organizer"}</span>
+                      )}
+                      {x.group !== "organizer" && !x.isSelf && (
+                        <span className="font-normal text-muted-foreground"> · added by a guest</span>
+                      )}
+                    </span>
+                    {p.activated && (
+                      <>
+                        <span className="text-muted-foreground">→</span>
+                        <span className="min-w-0 flex-1 truncate font-semibold text-primary">{x.receiver ?? "—"}</span>
+                        <span title={x.picked ? "Has picked" : "Hasn't picked yet"}>{x.picked ? "✅" : "⏳"}</span>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
