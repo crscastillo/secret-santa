@@ -119,6 +119,12 @@ export const dict = {
       ["🤫", "Keep it secret!", "Buy a gift for the name you got. Lost a link? The organizer can see all matches."],
     ] as const,
     howLocal: "No internet or in a hurry? Use the quick draw and pass the phone around.",
+    guestHowTitle: "How it works",
+    guestSteps: [
+      ["✍️", "Join", "Type your name and tap Join."],
+      ["⏳", "Wait for the start", "Come back to this same link when the organizer starts the picking."],
+      ["🎴", "Pick a paper", "Tap a paper to see who you'll give a gift to. Keep it secret!"],
+    ] as const,
   },
   es: {
     title: "Amigo Secreto",
@@ -238,6 +244,12 @@ export const dict = {
       ["🤫", "¡Guarda el secreto!", "Compra un regalo para quien te tocó. ¿Alguien perdió su enlace? El organizador puede ver todos los emparejamientos."],
     ] as const,
     howLocal: "¿Sin internet o con prisa? Usa el sorteo rápido y pasa el móvil.",
+    guestHowTitle: "Cómo funciona",
+    guestSteps: [
+      ["✍️", "Únete", "Escribe tu nombre y toca Unirme."],
+      ["⏳", "Espera el inicio", "Vuelve a este mismo enlace cuando el organizador inicie el sorteo."],
+      ["🎴", "Elige un papel", "Toca un papel para ver a quién le harás un regalo. ¡Guarda el secreto!"],
+    ] as const,
   },
 } as const;
 

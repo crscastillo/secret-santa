@@ -487,6 +487,32 @@ export function MyEvents({ t }: { t: Dict }) {
 const joinKey = (id: string) => `ss-join-${id}`;
 
 /** Participant page: join with a name, later see the match. */
+/** The three steps an invitee goes through, with the current one highlighted. */
+function GuestSteps({ t, step }: { t: Dict; step: 0 | 1 | 2 }) {
+  return (
+    <Card className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <CardContent>
+        <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.guestHowTitle}</h2>
+        <ol className="grid gap-3">
+          {t.guestSteps.map(([icon, title, body], i) => (
+            <li
+              key={i}
+              aria-current={i === step ? "step" : undefined}
+              className={cn("flex gap-3 rounded-xl p-2 transition", i === step ? "bg-primary/10" : i < step ? "opacity-50" : "")}
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-lg">{i < step ? "✅" : icon}</span>
+              <span className="text-left">
+                <b className="block">{i + 1}. {title}</b>
+                <small className="block text-sm text-muted-foreground">{body}</small>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Join({ t, id }: { t: Dict; id: string }) {
   const { ev } = useEvent(id);
   const [token, setToken] = useState(() => localStorage.getItem(joinKey(id)));
@@ -510,7 +536,8 @@ export function Join({ t, id }: { t: Dict; id: string }) {
 
   const groups = groupParticipants(t, ev.participants);
   return (
-    <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="flex flex-col gap-4">
+      <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <CardHeader>
         <CardTitle>{t.joinTitle(ev.name)}</CardTitle>
         {ev.budget && <Badge variant="accent" className="w-fit">💰 {t.budgetLine(ev.budget)}</Badge>}
@@ -561,7 +588,9 @@ export function Join({ t, id }: { t: Dict; id: string }) {
           </>
         )}
       </CardContent>
-    </Card>
+      </Card>
+      <GuestSteps t={t} step={0} />
+    </div>
   );
 }
 
@@ -726,6 +755,7 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
           </CardContent>
         </Card>
         {groupPanel}
+        <GuestSteps t={t} step={1} />
       </div>
     );
 
@@ -764,6 +794,7 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
         </CardContent>
       </Card>
       {groupPanel}
+      <GuestSteps t={t} step={2} />
     </div>
   );
 }
