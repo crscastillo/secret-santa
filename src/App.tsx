@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Analytics, type BeforeSend } from "@vercel/analytics/react";
 import { dict, detectLang, saveLang, type Lang, type Dict } from "./i18n";
 import { draw, encode, decode, type Payload } from "./draw";
 import { Reveal } from "./Reveal";
@@ -37,6 +38,24 @@ function readRoute(): Route {
   if (m) return { k: "token", id: m[1], token: m[2] };
   return { k: "home" };
 }
+
+// Page names for analytics. Never include ids or tokens from the hash: anyone holding
+// a token link can see a match or run a party.
+const ROUTE_PATH: Record<Route["k"], string> = {
+  home: "/",
+  local: "/reveal",
+  join: "/join",
+  admin: "/admin",
+  matches: "/matches",
+  token: "/pick",
+};
+
+// The tracking script reports the full URL; drop the hash (it holds the tokens) and
+// keep only the token-free page name.
+const stripTokens: BeforeSend = (event) => {
+  const page = ROUTE_PATH[readRoute().k];
+  return { ...event, url: `${location.origin}${page}` };
+};
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(detectLang);
@@ -108,6 +127,7 @@ export default function App() {
         </footer>
       </div>
       <Snow />
+      <Analytics route={ROUTE_PATH[route.k]} path={ROUTE_PATH[route.k]} beforeSend={stripTokens} />
     </div>
   );
 }
