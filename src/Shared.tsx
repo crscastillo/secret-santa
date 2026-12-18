@@ -80,6 +80,24 @@ function PersonRow({ name, tag, right }: { name: string; tag?: ReactNode; right?
   );
 }
 
+/** A numbered section of the organizer page: title, a one-line explanation, then its controls. */
+function Step({ n, title, hint, children }: { n: number; title: string; hint?: ReactNode; children?: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2.5">
+      <div className="flex items-start gap-3">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-extrabold text-primary">
+          {n}
+        </span>
+        <div className="flex flex-col gap-0.5">
+          <h2 className="font-extrabold leading-7">{title}</h2>
+          {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 /** Clusters participants by who added them together, labeled by the group's own player (or the organizer). */
 function groupParticipants<T extends ParticipantInfo>(t: Dict, participants: T[]) {
   const order: string[] = [];
@@ -244,21 +262,27 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
       <CardHeader>
         <CardTitle>{ev.name || t.adminTitle}</CardTitle>
         {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date)}</Badge>}
-        <CardDescription>{t.adminSub}</CardDescription>
+        {ev.budget && <Badge variant="accent" className="w-fit">💰 {t.budgetLine(ev.budget)}</Badge>}
+        {!ev.active && <CardDescription>{t.adminSub}</CardDescription>}
       </CardHeader>
-      <CardContent>
-        <div className="flex gap-2">
-          <Button className="flex-1" onClick={share}>
-            {copied ? t.copied : typeof navigator.share === "function" ? t.shareInvite : t.copyInvite}
-          </Button>
-          <Button variant="outline" asChild>
-            <a target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}>
-              {t.whatsapp}
-            </a>
-          </Button>
-        </div>
+      <CardContent className="gap-6">
+        {!ev.active && (
+          <Step n={1} title={t.stepShareTitle} hint={t.stepShareHint}>
+            <div className="flex gap-2">
+              <Button className="flex-1" onClick={share}>
+                {copied ? t.copied : typeof navigator.share === "function" ? t.shareInvite : t.copyInvite}
+              </Button>
+              <Button variant="outline" asChild>
+                <a target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}>
+                  {t.whatsapp}
+                </a>
+              </Button>
+            </div>
+          </Step>
+        )}
 
         {!ev.active && (
+          <Step n={2} title={t.stepSelfTitle} hint={selfToken || ev.hasOrganizer ? t.stepSelfHintDone : t.stepSelfHint}>
           <form
             className="flex flex-col gap-2"
             onSubmit={async (e) => {
@@ -306,11 +330,15 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
               </label>
             )}
           </form>
+          {Object.keys(links).length > 0 && <p className="text-sm text-muted-foreground">{t.manualLinkHint}</p>}
+          </Step>
         )}
 
-        <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-          {t.people(ev.participants.length)}
-        </div>
+        <Step
+          n={ev.active ? 1 : 3}
+          title={t.stepWhoTitle(ev.participants.length)}
+          hint={ev.participants.length > 0 ? t.stepWhoHint : undefined}
+        >
         {ev.participants.length === 0 && <p className="text-muted-foreground">{t.waitingFor}</p>}
         <GroupedList
           t={t}
@@ -461,7 +489,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
             );
           }}
         />
-        {Object.keys(links).length > 0 && <p className="text-sm text-muted-foreground">{t.manualLinkHint}</p>}
+        </Step>
 
         {err && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
         {ev.drawn ? (
@@ -469,14 +497,12 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         ) : ev.active ? (
           <Badge variant="accent" className="w-fit px-4 py-2 text-sm">🎴 {t.pickingProgress(ev.pickedCount, ev.participants.length)}</Badge>
         ) : (
-          <>
+          <Step n={4} title={t.stepStartTitle} hint={t.activateHint}>
             {ev.participants.length < 3 && <p className="text-sm font-semibold text-destructive">{t.minPeople}</p>}
             <Button size="lg" disabled={busy || ev.participants.length < 3} onClick={() => act(() => activateEvent(id, admin))}>
               {t.activateNow}
             </Button>
-            <p className="text-center text-sm text-muted-foreground">{t.activateHint}</p>
-            {selfToken && <p className="text-center text-sm text-muted-foreground">{t.excludeHint}</p>}
-          </>
+          </Step>
         )}
         {selfToken && (
           <Button variant="ghost" asChild>
