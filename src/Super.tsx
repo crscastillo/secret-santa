@@ -128,6 +128,15 @@ function AllParties() {
   }, []);
 
   const totalPeople = parties?.reduce((n, p) => n + p.people.length, 0) ?? 0;
+  // Parties start collapsed; expand the ones you need (kept across refreshes).
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (id: string) =>
+    setOpen((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   return (
     <div className="flex flex-col gap-4">
@@ -139,17 +148,46 @@ function AllParties() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="outline" onClick={load} disabled={busy}>
-            {busy ? "Loading…" : "🔄 Refresh"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={load} disabled={busy}>
+              {busy ? "Loading…" : "🔄 Refresh"}
+            </Button>
+            {parties && parties.length > 0 && (
+              open.size > 0 ? (
+                <Button variant="ghost" onClick={() => setOpen(new Set())}>Collapse all</Button>
+              ) : (
+                <Button variant="ghost" onClick={() => setOpen(new Set(parties.map((p) => p.id)))}>Expand all</Button>
+              )
+            )}
+          </div>
           {err && <p className="text-sm font-semibold text-destructive">{err}</p>}
         </CardContent>
       </Card>
 
       {parties?.map((p) => (
         <Card key={p.id}>
-          <CardHeader>
-            <CardTitle className="text-lg">{p.name || "Untitled party"}</CardTitle>
+          <CardHeader
+            role="button"
+            tabIndex={0}
+            aria-expanded={open.has(p.id)}
+            onClick={() => toggle(p.id)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggle(p.id);
+              }
+            }}
+            className="cursor-pointer select-none"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <CardTitle className="text-lg">{p.name || "Untitled party"}</CardTitle>
+              <span
+                className={cn("shrink-0 text-muted-foreground transition-transform", open.has(p.id) && "rotate-180")}
+                aria-hidden
+              >
+                ▾
+              </span>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               <Badge variant={p.allPicked ? "default" : p.activated ? "accent" : "secondary"}>
                 {p.allPicked ? "Everyone picked" : p.activated ? "Picking" : "Waiting to activate"}
@@ -162,6 +200,7 @@ function AllParties() {
               Updated {new Date(p.updatedAt).toLocaleString()} · <span className="font-mono">{p.id}</span>
             </CardDescription>
           </CardHeader>
+          {open.has(p.id) && (
           <CardContent>
             <Button size="sm" variant="outline" asChild>
               <a href={pageUrl(`#/a/${p.id}.${p.adminToken}`)} target="_blank" rel="noopener noreferrer">
@@ -241,6 +280,7 @@ function AllParties() {
               </div>
             )}
           </CardContent>
+          )}
         </Card>
       ))}
     </div>
