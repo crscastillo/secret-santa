@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Link2, Pencil, X } from "lucide-react";
+import { Check, Copy, Link2, Pencil, Ticket, X } from "lucide-react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
-  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, renamePerson, activateEvent, reveal, pickPaper,
+  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, adminGroupTokens, removePerson, renamePerson, activateEvent, reveal, pickPaper,
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
 import { formatWhen } from "./when";
@@ -215,9 +215,18 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
-  const [links, setLinks] = useState<Record<string, string>>({});
+  // name → token for everyone the organizer typed in, loaded from the party itself so
+  // their links (and pick pages) survive reloads and activation.
+  const [tokens, setTokens] = useState<Record<string, string>>({});
+  const namesKey = ev ? ev.participants.map((p) => p.name).join("\n") : "";
+  useEffect(() => {
+    if (!namesKey) return setTokens({});
+    adminGroupTokens(id, admin).then(setTokens).catch(() => {});
+  }, [id, admin, namesKey]);
+  const links: Record<string, string> = Object.fromEntries(
+    Object.entries(tokens).map(([n, tok]) => [n, `${base()}#/t/${id}.${tok}`])
+  );
   const [copiedName, setCopiedName] = useState<string | null>(null);
-  const [asMe, setAsMe] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
@@ -283,26 +292,18 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         )}
 
         {!ev.active && (
-          <Step n={2} title={t.stepSelfTitle} hint={selfToken || ev.hasOrganizer ? t.stepSelfHintDone : t.stepSelfHint}>
+          <Step n={2} title={t.stepSelfTitle} hint={t.stepSelfHint}>
           <form
             className="flex flex-col gap-2"
             onSubmit={async (e) => {
               e.preventDefault();
               if (!name.trim()) return;
               const n = name.trim();
-              const markAsMe = asMe && !ev.hasOrganizer;
               await act(async () => {
-                const r = await addParticipant(id, admin, n, markAsMe);
-                setLinks((cur) => ({ ...cur, [n]: `${base()}#/t/${id}.${r.token}` }));
-                if (markAsMe) {
-                  localStorage.setItem(selfTokenKey(id), r.token);
-                  localStorage.setItem(selfNameKey(id), n);
-                  setSelfToken(r.token);
-                  setSelfName(n);
-                }
+                const r = await addParticipant(id, admin, n);
+                setTokens((cur) => ({ ...cur, [n]: r.token }));
               });
               setName("");
-              setAsMe(false);
             }}
           >
             <div className="flex gap-2">
@@ -319,17 +320,6 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                 {t.add}
               </Button>
             </div>
-            {!ev.hasOrganizer && !selfToken && (
-              <label className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={asMe}
-                  onChange={(e) => setAsMe(e.target.checked)}
-                  className="h-4 w-4 accent-primary"
-                />
-                {t.addMeToo}
-              </label>
-            )}
           </form>
           {Object.keys(links).length > 0 && <p className="text-sm text-muted-foreground">{t.manualLinkHint}</p>}
           </Step>
@@ -351,10 +341,6 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
               act(async () => {
                 await removePerson(id, admin, n);
                 setConfirmRemove(null);
-                setLinks((cur) => {
-                  const { [n]: _drop, ...rest } = cur;
-                  return rest;
-                });
                 if (n === selfName) {
                   localStorage.removeItem(selfTokenKey(id));
                   localStorage.removeItem(selfNameKey(id));
@@ -376,11 +362,6 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                     await act(async () => {
                       await renamePerson(id, admin, n, nn);
                       setEditing(null);
-                      setLinks((cur) => {
-                        if (!cur[n]) return cur;
-                        const { [n]: link, ...rest } = cur;
-                        return { ...rest, [nn]: link };
-                      });
                       if (n === selfName) {
                         localStorage.setItem(selfNameKey(id), nn);
                         setSelfName(nn);
@@ -442,6 +423,11 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                 tag={n === selfName ? <Badge variant="accent">{t.youTag}</Badge> : undefined}
                 right={
                   <>
+                    {ev.active && tokens[n] && (
+                      <IconAction label={`${t.openForThem} ${n}`} onClick={() => (location.hash = `#/t/${id}.${tokens[n]}`)}>
+                        <Ticket className="h-4 w-4" />
+                      </IconAction>
+                    )}
                     {links[n] && (
                       <IconAction
                         label={`${t.copyLink} ${n}`}
@@ -505,11 +491,17 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
             </Button>
           </Step>
         )}
-        {selfToken && (
-          <Button variant="ghost" asChild>
-            <a href={`#/t/${id}.${selfToken}`}>{t.openMyLink}</a>
-          </Button>
-        )}
+        {(() => {
+          // Organizer's own pick page (or, if she isn't playing, the first person she typed
+          // in): its group panel lets her pass the phone around everyone she added.
+          const mine = selfToken ?? Object.values(tokens)[0];
+          if (!mine) return null;
+          return (
+            <Button variant={ev.active ? "default" : "ghost"} size={ev.active ? "lg" : "default"} asChild>
+              <a href={`#/t/${id}.${mine}`}>{selfToken ? t.openMyLink : t.openGroupPicks}</a>
+            </Button>
+          );
+        })()}
         {ev.active && (
           <Button variant="ghost" asChild>
             <a href={`#/m/${id}.${admin}`}>{t.reviewMatches}</a>

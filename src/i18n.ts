@@ -69,10 +69,9 @@ export const dict = {
     stepShareTitle: "Share the invite link",
     stepShareHint:
       "Each person opens it and types their own name. They can also add family who don't have a phone (kids, grandparents) — those go in their group.",
-    stepSelfTitle: "Add yourself and your group (optional)",
+    stepSelfTitle: "Add your group (optional)",
     stepSelfHint:
-      "Playing too? Type your name and tick \"This one's me\". Then add anyone with you who doesn't have a phone — they join your group.",
-    stepSelfHintDone: "Add anyone with you who doesn't have a phone — they join your group.",
+      "Names you type here are your group — include yourself if you're playing. Once picking starts, you pick for all of them on this phone, and we'll try to match them with people from other groups.",
     stepWhoTitle: (n: number) => `Who's in · ${n} ${n === 1 ? "person" : "people"}`,
     stepWhoHint:
       "👨‍👩‍👧 We try to have everyone give a gift to someone from another group, so families don't swap among themselves.",
@@ -83,10 +82,10 @@ export const dict = {
     waitingFor: "Waiting for people to join…",
     addPersonName: "Add someone's name",
     copyLink: "Copy link for",
-    manualLinkHint: "🔗 next to a name copies their personal link — send it to them yourself.",
-    addMeToo: "This one's me — I'm playing too",
+    manualLinkHint: "🔗 next to a name copies their personal link — send it to them yourself. Once picking starts, 🎟️ opens their pick page here.",
     youTag: "(you)",
     openMyLink: "Open my pick page 🎴",
+    openGroupPicks: "Pick for your group 🎴",
     excludeHint: "We'll try not to match you with someone you typed in yourself.",
     addGroupToggle: "+ Add someone without a phone",
     groupOrganizer: "Your group (added by you)",
@@ -220,10 +219,9 @@ export const dict = {
     stepShareTitle: "Comparte el enlace de invitación",
     stepShareHint:
       "Cada persona lo abre y escribe su propio nombre. También puede añadir a familiares sin teléfono (niños, abuelos): quedan en su grupo.",
-    stepSelfTitle: "Añádete tú y tu grupo (opcional)",
+    stepSelfTitle: "Añade a tu grupo (opcional)",
     stepSelfHint:
-      "¿También juegas? Escribe tu nombre y marca \"Esta soy yo\". Luego añade a quien venga contigo sin teléfono: quedan en tu grupo.",
-    stepSelfHintDone: "Añade a quien venga contigo sin teléfono: quedan en tu grupo.",
+      "Los nombres que escribas aquí son tu grupo; inclúyete si también juegas. Cuando empiece el sorteo, eliges por todos desde este teléfono, e intentaremos emparejarlos con personas de otros grupos.",
     stepWhoTitle: (n: number) => `Quién participa · ${n} ${n === 1 ? "persona" : "personas"}`,
     stepWhoHint:
       "👨‍👩‍👧 Intentamos que cada persona le regale a alguien de otro grupo, para que las familias no se intercambien entre sí.",
@@ -234,10 +232,10 @@ export const dict = {
     waitingFor: "Esperando a que se unan…",
     addPersonName: "Añade el nombre de alguien",
     copyLink: "Copiar enlace para",
-    manualLinkHint: "🔗 junto a un nombre copia su enlace personal: envíaselo tú mismo.",
-    addMeToo: "Esta soy yo — yo también juego",
+    manualLinkHint: "🔗 junto a un nombre copia su enlace personal: envíaselo tú mismo. Cuando empiece el sorteo, 🎟️ abre su página para elegir aquí.",
     youTag: "(tú)",
     openMyLink: "Abrir mi página para elegir 🎴",
+    openGroupPicks: "Elegir por tu grupo 🎴",
     excludeHint: "Intentaremos no emparejarte con alguien que tú mismo añadiste.",
     addGroupToggle: "+ Añadir a alguien sin teléfono",
     groupOrganizer: "Tu grupo (añadidos por ti)",

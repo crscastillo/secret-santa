@@ -211,6 +211,17 @@ export async function renamePerson(id: string, admin: string, oldName: string, n
   return null;
 }
 
+/**
+ * Organizer-only: personal tokens of everyone she typed in herself (her own group), so
+ * their links survive a reload and she can open their pick pages once picking starts.
+ * People who joined from their own phone keep their links to themselves.
+ */
+export async function adminGroupTokens(id: string, admin: string): Promise<Record<string, string>> {
+  const party = await getParty(id);
+  if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
+  return Object.fromEntries(party.participants.filter((p) => p.groupId === ADMIN_GROUP).map((p) => [p.name, p.token]));
+}
+
 export async function removePerson(id: string, admin: string, name: string): Promise<null> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin || party.activatedAt !== null) throw new CloudError("forbidden");
@@ -220,16 +231,13 @@ export async function removePerson(id: string, admin: string, name: string): Pro
 }
 
 /**
- * Everyone the organizer typed into the admin form shares the single ADMIN_GROUP bucket,
- * whoever actually added them — it's bookkeeping, not a real household, so excluding it
- * wholesale would mean nobody in an all-admin-added party could ever match anybody (the
- * usual case, since there'd be no one left outside the bucket). Only the organizer's own
- * entry (if she plays) has a personal reason to dodge it. Every other group — a self-joiner
- * and whoever she added without a phone — is a real household, so everyone in it, not just
- * whoever happened to type the names in, gets to dodge their own groupmates.
+ * Every group is a real household and tries to give outside itself — including the
+ * organizer's own (everyone she typed in on the admin page, herself included if she plays).
+ * When that's impossible (e.g. she typed in everybody), activateEvent falls back to a
+ * plain draw.
  */
-function protectedFromOwnGroup(p: Participant): boolean {
-  return p.isSelf || p.groupId !== ADMIN_GROUP;
+function protectedFromOwnGroup(_p: Participant): boolean {
+  return true;
 }
 
 /**
