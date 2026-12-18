@@ -162,6 +162,7 @@ function Organizer({ t }: { t: Dict }) {
   const budget = formatBudget(amount, currency);
   const [when, setWhen] = useState<string>(saved.when ?? "");
   const date = toIso(when);
+  const [separateGroups, setSeparateGroups] = useState(true);
   const [input, setInput] = useState("");
   const [screen, setScreen] = useState<Screen>("setup");
   const [pairs, setPairs] = useState<Record<string, string>>({});
@@ -233,6 +234,7 @@ function Organizer({ t }: { t: Dict }) {
                     setEvent("");
                     setAmount("");
                     setWhen("");
+                    setSeparateGroups(true);
                     setShowCreate(true);
                     setShowLocal(false);
                   }}
@@ -252,8 +254,20 @@ function Organizer({ t }: { t: Dict }) {
                       <BudgetField t={t} amount={amount} setAmount={setAmount} currency={currency} setCurrency={setCurrency} currencies={currencies} />
                     </label>
                     <DateField t={t} value={when} onChange={setWhen} />
+                    <label className="flex items-start gap-2.5 rounded-xl border border-input px-3 py-2.5 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={separateGroups}
+                        onChange={(e) => setSeparateGroups(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                      />
+                      <span>
+                        <b className="block">{t.separateGroups}</b>
+                        <span className="text-muted-foreground">{separateGroups ? t.separateGroupsOn : t.separateGroupsOff}</span>
+                      </span>
+                    </label>
                   </div>
-                  <InviteButton t={t} event={event} budget={budget} date={date} primary />
+                  <InviteButton t={t} event={event} budget={budget} date={date} separateGroups={separateGroups} primary />
                   <Button variant="link" className="mx-auto" onClick={() => setShowCreate(false)}>
                     ← {t.back}
                   </Button>

@@ -39,6 +39,8 @@ interface Party {
   budget: string;
   /** When the party happens, as an ISO instant. Missing on parties made before dates existed. */
   date?: string | null;
+  /** Try to keep each group from giving to its own members. Missing (older parties) = on. */
+  separateGroups?: boolean;
   activatedAt: string | null;
   drawnAt: string | null;
   participants: Participant[];
@@ -79,6 +81,7 @@ export interface EventInfo {
   name: string;
   budget: string;
   date: string | null;
+  separateGroups: boolean;
   active: boolean;
   drawn: boolean;
   participants: ParticipantInfo[];
@@ -109,13 +112,19 @@ export interface Allocation {
   picked: boolean;
 }
 
-export async function createEvent(name: string, budget: string, date = ""): Promise<{ id: string; admin_token: string }> {
+export async function createEvent(
+  name: string,
+  budget: string,
+  date = "",
+  separateGroups = true,
+): Promise<{ id: string; admin_token: string }> {
   const party: Party = {
     id: uid(),
     adminToken: uid(),
     name: (name ?? "").trim().slice(0, 50),
     budget: (budget ?? "").trim().slice(0, 20),
     date: date && !isNaN(Date.parse(date)) ? date : null,
+    separateGroups,
     activatedAt: null,
     drawnAt: null,
     participants: [],
@@ -131,6 +140,7 @@ export async function getEvent(id: string): Promise<EventInfo | null> {
     name: party.name,
     budget: party.budget,
     date: party.date ?? null,
+    separateGroups: party.separateGroups !== false,
     active: party.activatedAt !== null,
     drawn: party.drawnAt !== null,
     participants: party.participants.map((p) => ({ name: p.name, groupId: p.groupId, isSelf: p.isSelf })),
@@ -231,13 +241,13 @@ export async function removePerson(id: string, admin: string, name: string): Pro
 }
 
 /**
- * Every group is a real household and tries to give outside itself — including the
- * organizer's own (everyone she typed in on the admin page, herself included if she plays).
+ * With separateGroups on (the default), every group is a real household and tries to give
+ * outside itself — including the organizer's own (everyone she typed in on the admin page).
  * When that's impossible (e.g. she typed in everybody), activateEvent falls back to a
- * plain draw.
+ * plain draw. With it off, anyone can get anyone.
  */
-function protectedFromOwnGroup(_p: Participant): boolean {
-  return true;
+function protectedFromOwnGroup(party: Party, _p: Participant): boolean {
+  return party.separateGroups !== false;
 }
 
 /**
@@ -259,7 +269,7 @@ export async function activateEvent(id: string, admin: string): Promise<null> {
   if (party.participants.length < 3) throw new CloudError("too_few");
 
   const ps = party.participants;
-  const protectedIds = ps.filter(protectedFromOwnGroup).map((p) => p.id);
+  const protectedIds = ps.filter((p) => protectedFromOwnGroup(party, p)).map((p) => p.id);
   let order = ps;
   let receivers: Participant[] = [];
   const maxAttempts = protectedIds.length > 0 ? 300 : 1;
@@ -305,7 +315,7 @@ export async function reveal(id: string, token: string): Promise<Mine | null> {
   // Only show a group-shrunk count for someone who actually gets that protection (see
   // protectedFromOwnGroup) — otherwise every candidate but herself is genuinely in play.
   const outsideGroup = party.participants.filter((p) => p.groupId !== me.groupId).length;
-  const papers = protectedFromOwnGroup(me) && outsideGroup > 0
+  const papers = protectedFromOwnGroup(party, me) && outsideGroup > 0
     ? outsideGroup
     : Math.max(party.participants.length - 1, 1);
   return {

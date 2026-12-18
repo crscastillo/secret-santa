@@ -164,8 +164,8 @@ function NotFound({ t }: { t: Dict }) {
 
 /** Button on the home screen: creates a shared event and opens the organizer page. */
 export function InviteButton({
-  t, event, budget, date = "", primary,
-}: { t: Dict; event: string; budget: string; date?: string; primary?: boolean }) {
+  t, event, budget, date = "", separateGroups = true, primary,
+}: { t: Dict; event: string; budget: string; date?: string; separateGroups?: boolean; primary?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!cloudEnabled) return null;
@@ -179,7 +179,7 @@ export function InviteButton({
           setBusy(true);
           setErr("");
           try {
-            const r = await createEvent(event, budget, date);
+            const r = await createEvent(event, budget, date, separateGroups);
             rememberEvent(r.id, r.admin_token, event.trim());
             location.hash = `#/a/${r.id}.${r.admin_token}`;
           } catch (e) {
@@ -292,7 +292,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         )}
 
         {!ev.active && (
-          <Step n={2} title={t.stepSelfTitle} hint={t.stepSelfHint}>
+          <Step n={2} title={t.stepSelfTitle} hint={ev.separateGroups ? t.stepSelfHint : t.stepSelfHintMixed}>
           <form
             className="flex flex-col gap-2"
             onSubmit={async (e) => {
@@ -328,7 +328,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         <Step
           n={ev.active ? 1 : 3}
           title={t.stepWhoTitle(ev.participants.length)}
-          hint={ev.participants.length > 0 ? t.stepWhoHint : undefined}
+          hint={ev.participants.length > 0 ? (ev.separateGroups ? t.stepWhoHint : t.stepWhoHintMixed) : undefined}
         >
         {ev.participants.length === 0 && <p className="text-muted-foreground">{t.waitingFor}</p>}
         <GroupedList

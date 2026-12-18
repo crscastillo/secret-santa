@@ -9,6 +9,9 @@ export const dict = {
     eventPlaceholder: "Office party 2026",
     budget: "Budget (optional)",
     partyDate: "Party date & time (optional)",
+    separateGroups: "Don't give within the same group",
+    separateGroupsOn: "Families and people added together won't get each other (when possible).",
+    separateGroupsOff: "Anyone can get anyone, even someone from their own group.",
     budgetPlaceholder: "20",
     currency: "Currency",
     addName: "Add a name",
@@ -72,6 +75,9 @@ export const dict = {
     stepSelfTitle: "Add your group (optional)",
     stepSelfHint:
       "Names you type here are your group — include yourself if you're playing. Once picking starts, you pick for all of them on this phone, and we'll try to match them with people from other groups.",
+    stepSelfHintMixed:
+      "Names you type here are your group — include yourself if you're playing. Once picking starts, you pick for all of them on this phone.",
+    stepWhoHintMixed: "🎲 Anyone can get anyone in this party, groups included.",
     stepWhoTitle: (n: number) => `Who's in · ${n} ${n === 1 ? "person" : "people"}`,
     stepWhoHint:
       "👨‍👩‍👧 We try to have everyone give a gift to someone from another group, so families don't swap among themselves.",
@@ -159,6 +165,9 @@ export const dict = {
     eventPlaceholder: "Fiesta de la oficina 2026",
     budget: "Presupuesto (opcional)",
     partyDate: "Fecha y hora de la fiesta (opcional)",
+    separateGroups: "No regalar dentro del mismo grupo",
+    separateGroupsOn: "Las familias y quienes se añadieron juntos no se tocarán entre sí (cuando sea posible).",
+    separateGroupsOff: "A cualquiera le puede tocar cualquiera, incluso alguien de su propio grupo.",
     budgetPlaceholder: "20",
     currency: "Moneda",
     addName: "Añade un nombre",
@@ -222,6 +231,9 @@ export const dict = {
     stepSelfTitle: "Añade a tu grupo (opcional)",
     stepSelfHint:
       "Los nombres que escribas aquí son tu grupo; inclúyete si también juegas. Cuando empiece el sorteo, eliges por todos desde este teléfono, e intentaremos emparejarlos con personas de otros grupos.",
+    stepSelfHintMixed:
+      "Los nombres que escribas aquí son tu grupo; inclúyete si también juegas. Cuando empiece el sorteo, eliges por todos desde este teléfono.",
+    stepWhoHintMixed: "🎲 En esta fiesta a cualquiera le puede tocar cualquiera, incluso de su grupo.",
     stepWhoTitle: (n: number) => `Quién participa · ${n} ${n === 1 ? "persona" : "personas"}`,
     stepWhoHint:
       "👨‍👩‍👧 Intentamos que cada persona le regale a alguien de otro grupo, para que las familias no se intercambien entre sí.",
