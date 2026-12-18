@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, Link2, X } from "lucide-react";
+import { Check, Copy, Link2, Pencil, X } from "lucide-react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
-  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, activateEvent, reveal, pickPaper,
+  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, renamePerson, activateEvent, reveal, pickPaper,
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
@@ -193,9 +193,12 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
-  const [asMe, setAsMe] = useState(false);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [copiedName, setCopiedName] = useState<string | null>(null);
+  const [asMe, setAsMe] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [selfToken, setSelfToken] = useState(() => localStorage.getItem(selfTokenKey(id)));
   const [selfName, setSelfName] = useState(() => localStorage.getItem(selfNameKey(id)));
   const url = `${base()}#/e/${id}`;
@@ -311,6 +314,95 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
           keyFor={(p) => p.name}
           renderItem={(p) => {
             const n = p.name;
+            const doRemove = () =>
+              act(async () => {
+                await removePerson(id, admin, n);
+                setConfirmRemove(null);
+                setLinks((cur) => {
+                  const { [n]: _drop, ...rest } = cur;
+                  return rest;
+                });
+                if (n === selfName) {
+                  localStorage.removeItem(selfTokenKey(id));
+                  localStorage.removeItem(selfNameKey(id));
+                  setSelfToken(null);
+                  setSelfName(null);
+                }
+              });
+            if (editing === n) {
+              return (
+                <form
+                  className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-sm shadow-black/[.02]"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const nn = editName.trim();
+                    if (!nn || nn === n) {
+                      setEditing(null);
+                      return;
+                    }
+                    await act(async () => {
+                      await renamePerson(id, admin, n, nn);
+                      setEditing(null);
+                      setLinks((cur) => {
+                        if (!cur[n]) return cur;
+                        const { [n]: link, ...rest } = cur;
+                        return { ...rest, [nn]: link };
+                      });
+                      if (n === selfName) {
+                        localStorage.setItem(selfNameKey(id), nn);
+                        setSelfName(nn);
+                      }
+                    });
+                  }}
+                >
+                  <Input
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    aria-label={`${t.rename} ${n}`}
+                    autoCapitalize="words"
+                    autoFocus
+                    maxLength={40}
+                    className="flex-1"
+                  />
+                  <Button type="submit" size="sm" variant="secondary" disabled={busy || !editName.trim()}>
+                    {t.save}
+                  </Button>
+                  <IconAction label={t.cancel} onClick={() => setEditing(null)}>
+                    <X className="h-4 w-4" />
+                  </IconAction>
+                </form>
+              );
+            }
+            if (confirmRemove === n) {
+              const mates =
+                p.isSelf && p.groupId !== ADMIN_GROUP
+                  ? ev.participants.filter((m) => m.groupId === p.groupId && m.name !== n).map((m) => m.name)
+                  : [];
+              return (
+                <div className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-3 py-2.5">
+                  <p className="text-sm font-semibold">{t.removeWarn(n, mates)}</p>
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={busy} onClick={doRemove}>
+                      {t.removeYes}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setConfirmRemove(null);
+                        setEditName(n);
+                        setEditing(n);
+                      }}
+                    >
+                      ✏️ {t.rename}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(null)}>
+                      {t.cancel}
+                    </Button>
+                  </div>
+                </div>
+              );
+            }
             return (
               <PersonRow
                 name={n}
@@ -333,23 +425,28 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                     )}
                     {!ev.active && (
                       <IconAction
+                        label={`${t.rename} ${n}`}
+                        onClick={() => {
+                          setConfirmRemove(null);
+                          setEditName(n);
+                          setEditing(n);
+                        }}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </IconAction>
+                    )}
+                    {!ev.active && (
+                      <IconAction
                         label={`${t.remove} ${n}`}
                         variant="danger"
-                        onClick={() =>
-                          act(async () => {
-                            await removePerson(id, admin, n);
-                            setLinks((cur) => {
-                              const { [n]: _drop, ...rest } = cur;
-                              return rest;
-                            });
-                            if (n === selfName) {
-                              localStorage.removeItem(selfTokenKey(id));
-                              localStorage.removeItem(selfNameKey(id));
-                              setSelfToken(null);
-                              setSelfName(null);
-                            }
-                          })
-                        }
+                        onClick={() => {
+                          // Someone who joined (or was added) from their own phone holds a link
+                          // we can't hand back — make the organizer confirm before breaking it.
+                          if (p.groupId !== ADMIN_GROUP) {
+                            setEditing(null);
+                            setConfirmRemove(n);
+                          } else doRemove();
+                        }}
                       >
                         <X className="h-4 w-4" />
                       </IconAction>

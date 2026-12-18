@@ -186,6 +186,25 @@ export async function addParticipant(
   return { token };
 }
 
+/**
+ * Organizer fixes someone's name in place. Unlike remove + re-add, the person keeps
+ * her token, so the link she already has keeps working (and so do her groupmates').
+ */
+export async function renamePerson(id: string, admin: string, oldName: string, newName: string): Promise<null> {
+  const party = await getParty(id);
+  if (!party || party.adminToken !== admin || party.activatedAt !== null) throw new CloudError("forbidden");
+  const me = party.participants.find((p) => p.name === oldName);
+  if (!me) throw new CloudError("not_found");
+  const n = (newName ?? "").trim().slice(0, 40);
+  if (!n) throw new CloudError("bad_name");
+  if (party.participants.some((p) => p !== me && p.name.toLowerCase() === n.toLowerCase())) {
+    throw new CloudError("name_taken");
+  }
+  me.name = n;
+  await putParty(party);
+  return null;
+}
+
 export async function removePerson(id: string, admin: string, name: string): Promise<null> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin || party.activatedAt !== null) throw new CloudError("forbidden");

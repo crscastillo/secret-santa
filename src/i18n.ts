@@ -14,6 +14,14 @@ export const dict = {
     people: (n: number) => `${n} ${n === 1 ? "person" : "people"}`,
     minPeople: "Add at least 3 people to draw.",
     remove: "Remove",
+    rename: "Rename",
+    save: "Save",
+    cancel: "Cancel",
+    removeWarn: (n: string, mates: string[]) =>
+      `Remove ${n}? Their personal link will stop working and they'd have to join again.` +
+      (mates.length ? ` ${mates.join(", ")} will stay in, but lose ${n} as their group lead.` : "") +
+      " Just fixing the name? Use ✏️ Rename instead — the link keeps working.",
+    removeYes: "Yes, remove",
     draw: "Draw names 🎁",
     clear: "Start over",
     resultTitle: "Names drawn!",
@@ -122,7 +130,7 @@ export const dict = {
     howLocal: "No internet or in a hurry? Use the quick draw and pass the phone around.",
     guestHowTitle: "How it works",
     guestSteps: [
-      ["✍️", "Join", "Type your name and tap Join."],
+      ["✍️", "Join", "Type only YOUR name — the person this link belongs to. Bringing kids or someone without a phone? Add them with \"+ Add someone without a phone\", not in your name box."],
       ["⏳", "Wait for the start", "Come back to this same link when the organizer starts the picking."],
       ["🎴", "Pick a paper", "Tap a paper to see who you'll give a gift to. Keep it secret!"],
     ] as const,
@@ -140,6 +148,14 @@ export const dict = {
     people: (n: number) => `${n} ${n === 1 ? "persona" : "personas"}`,
     minPeople: "Añade al menos 3 personas para sortear.",
     remove: "Quitar",
+    rename: "Cambiar nombre",
+    save: "Guardar",
+    cancel: "Cancelar",
+    removeWarn: (n: string, mates: string[]) =>
+      `¿Quitar a ${n}? Su enlace personal dejará de funcionar y tendría que unirse de nuevo.` +
+      (mates.length ? ` ${mates.join(", ")} seguirán dentro, pero sin ${n} como responsable del grupo.` : "") +
+      " ¿Solo quieres corregir el nombre? Usa ✏️ Cambiar nombre — el enlace sigue funcionando.",
+    removeYes: "Sí, quitar",
     draw: "Sortear 🎁",
     clear: "Empezar de nuevo",
     resultTitle: "¡Sorteo hecho!",
@@ -248,7 +264,7 @@ export const dict = {
     howLocal: "¿Sin internet o con prisa? Usa el sorteo rápido y pasa el móvil.",
     guestHowTitle: "Cómo funciona",
     guestSteps: [
-      ["✍️", "Únete", "Escribe tu nombre y toca Unirme."],
+      ["✍️", "Únete", "Escribe solo TU nombre — el de quien usará este enlace. ¿Vienes con niños o alguien sin teléfono? Añádelos con \"+ Añadir a alguien sin teléfono\", no en tu casilla de nombre."],
       ["⏳", "Espera el inicio", "Vuelve a este mismo enlace cuando el organizador inicie el sorteo."],
       ["🎴", "Elige un papel", "Toca un papel para ver a quién le harás un regalo. ¡Guarda el secreto!"],
     ] as const,
