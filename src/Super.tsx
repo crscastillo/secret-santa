@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { listAllParties, type SuperParty } from "./cloud";
+import type { Dict } from "./i18n";
+import { formatWhenShort } from "./when";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,16 +19,16 @@ async function sha256(s: string): Promise<string> {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function Super() {
+export function Super({ t }: { t: Dict }) {
   const [unlocked, setUnlocked] = useState(false);
-  return unlocked ? <AllParties /> : <PinGate onOk={() => setUnlocked(true)} />;
+  return unlocked ? <AllParties t={t} /> : <PinGate t={t} onOk={() => setUnlocked(true)} />;
 }
 
-function PinGate({ onOk }: { onOk: () => void }) {
+function PinGate({ t, onOk }: { t: Dict; onOk: () => void }) {
   const [pin, setPin] = useState("");
   const [bad, setBad] = useState(false);
   return (
-    <Card className="animate-in fade-in duration-300">
+    <Card className="mx-auto w-full max-w-md animate-in fade-in duration-300">
       <CardContent className="items-center py-10 text-center">
         <div className="text-5xl">🔒</div>
         <form
@@ -59,7 +61,7 @@ function PinGate({ onOk }: { onOk: () => void }) {
           />
           <Button type="submit" disabled={!pin}>OK</Button>
         </form>
-        {bad && <p className="text-sm font-semibold text-destructive">Wrong PIN</p>}
+        {bad && <p className="text-sm font-semibold text-destructive">{t.suWrongPin}</p>}
       </CardContent>
     </Card>
   );
@@ -80,7 +82,9 @@ function groupsOf(people: Person[]): { key: string; members: Person[] }[] {
 const pageUrl = (hash: string) => `${location.origin}${location.pathname}${hash}`;
 
 /** Shares the link on phones (share sheet) and copies it elsewhere. Clipboard only, nothing stored. */
-function SendLink({ url, text, label, size = "sm" }: { url: string; text: string; label: string; size?: "sm" | "xs" }) {
+function SendLink({
+  t, url, text, label, size = "sm",
+}: { t: Dict; url: string; text: string; label: string; size?: "sm" | "xs" }) {
   const [done, setDone] = useState(false);
   return (
     <Button
@@ -103,31 +107,15 @@ function SendLink({ url, text, label, size = "sm" }: { url: string; text: string
         } catch {}
       }}
     >
-      {done ? "Copied ✓" : label}
+      {done ? t.copied : label}
     </Button>
   );
 }
 
-function AllParties() {
+function AllParties({ t }: { t: Dict }) {
   const [parties, setParties] = useState<SuperParty[] | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const load = async () => {
-    setBusy(true);
-    setErr("");
-    try {
-      setParties(await listAllParties());
-    } catch {
-      setErr("Couldn't load parties.");
-    }
-    setBusy(false);
-  };
-  useEffect(() => {
-    load();
-  }, []);
-
-  const totalPeople = parties?.reduce((n, p) => n + p.people.length, 0) ?? 0;
   // Parties start collapsed; expand the ones you need (kept across refreshes).
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const toggle = (id: string) =>
@@ -138,151 +126,176 @@ function AllParties() {
       return next;
     });
 
+  const load = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      setParties(await listAllParties());
+    } catch {
+      setErr(t.suLoadErr);
+    }
+    setBusy(false);
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const totalPeople = parties?.reduce((n, p) => n + p.people.length, 0) ?? 0;
+
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader>
-          <CardTitle>All parties</CardTitle>
-          <CardDescription>
-            {parties ? `${parties.length} parties · ${totalPeople} people` : "Loading…"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+        <CardHeader className="md:flex-row md:items-center md:justify-between md:gap-4">
+          <div className="flex flex-col gap-1">
+            <CardTitle>{t.suTitle}</CardTitle>
+            <CardDescription>{parties ? t.suSummary(parties.length, totalPeople) : t.suLoading}</CardDescription>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={load} disabled={busy}>
-              {busy ? "Loading…" : "🔄 Refresh"}
+              {busy ? t.suLoading : `🔄 ${t.refresh}`}
             </Button>
-            {parties && parties.length > 0 && (
-              open.size > 0 ? (
-                <Button variant="ghost" onClick={() => setOpen(new Set())}>Collapse all</Button>
+            {parties && parties.length > 0 &&
+              (open.size > 0 ? (
+                <Button variant="ghost" onClick={() => setOpen(new Set())}>{t.suCollapseAll}</Button>
               ) : (
-                <Button variant="ghost" onClick={() => setOpen(new Set(parties.map((p) => p.id)))}>Expand all</Button>
-              )
-            )}
+                <Button variant="ghost" onClick={() => setOpen(new Set(parties.map((p) => p.id)))}>{t.suExpandAll}</Button>
+              ))}
           </div>
-          {err && <p className="text-sm font-semibold text-destructive">{err}</p>}
-        </CardContent>
+        </CardHeader>
+        {err && (
+          <CardContent>
+            <p className="text-sm font-semibold text-destructive">{err}</p>
+          </CardContent>
+        )}
       </Card>
 
-      {parties?.map((p) => (
-        <Card key={p.id}>
-          <CardHeader
-            role="button"
-            tabIndex={0}
-            aria-expanded={open.has(p.id)}
-            onClick={() => toggle(p.id)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                toggle(p.id);
-              }
-            }}
-            className="cursor-pointer select-none"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <CardTitle className="text-lg">{p.name || "Untitled party"}</CardTitle>
-              <span
-                className={cn("shrink-0 text-muted-foreground transition-transform", open.has(p.id) && "rotate-180")}
-                aria-hidden
-              >
-                ▾
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <Badge variant={p.allPicked ? "default" : p.activated ? "accent" : "secondary"}>
-                {p.allPicked ? "Everyone picked" : p.activated ? "Picking" : "Waiting to activate"}
-              </Badge>
-              {p.budget && <Badge variant="secondary">💰 {p.budget}</Badge>}
-              {p.date && <Badge variant="secondary">🗓️ {new Date(p.date).toLocaleString()}</Badge>}
-              <Badge variant="secondary">{p.people.length} people</Badge>
-            </div>
-            <CardDescription className="text-xs">
-              Updated {new Date(p.updatedAt).toLocaleString()} · <span className="font-mono">{p.id}</span>
-            </CardDescription>
-          </CardHeader>
-          {open.has(p.id) && (
-          <CardContent>
-            <Button size="sm" variant="outline" asChild>
-              <a href={pageUrl(`#/a/${p.id}.${p.adminToken}`)} target="_blank" rel="noopener noreferrer">
-                🛠️ Open organizer page
-              </a>
-            </Button>
-            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
-              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{pageUrl(`#/e/${p.id}`)}</span>
-              <SendLink
-                url={pageUrl(`#/e/${p.id}`)}
-                text={`🎅 ${p.name ? p.name + ": " : ""}join our Secret Santa!`}
-                label="📨 Copy invite link"
-              />
-            </div>
-            {p.people.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No one has joined yet.</p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {groupsOf(p.people).map((g) => {
-                  const leader = g.members.find((x) => x.isSelf);
-                  const title =
-                    g.key === "organizer"
-                      ? "Organizer's group"
-                      : leader
-                        ? `${leader.name}'s group`
-                        : "Group with no leader";
-                  return (
-                    <div key={g.key} className="flex flex-col gap-1.5">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                        {title} · {g.members.length}
-                        {!leader && g.key !== "organizer" && (
-                          <Badge variant="outline" className="normal-case border-destructive/40 text-destructive">⚠️ nobody holds the group link</Badge>
-                        )}
-                      </div>
-                      <ul className="flex flex-col gap-1.5 text-sm">
-                        {g.members.map((x) => (
-                          <li
-                            key={x.name}
-                            className={cn(
-                              "flex items-center gap-2 rounded-lg px-3 py-2",
-                              x.isSelf ? "bg-primary/10 ring-1 ring-primary/30" : "bg-muted"
-                            )}
-                          >
-                            <span className="min-w-0 flex-1 truncate font-semibold">
-                              {x.isSelf && <span title="Group leader (has the link)">👑 </span>}
-                              {x.name}
-                              {x.isSelf && (
-                                <span className="font-normal text-muted-foreground">
-                                  {" "}· {g.key === "organizer" ? "organizer" : "leader"}
-                                </span>
-                              )}
-                            </span>
-                            {p.activated && (
-                              <>
-                                <span className="text-muted-foreground">→</span>
-                                <span className="min-w-0 flex-1 truncate font-semibold text-primary">{x.receiver ?? "—"}</span>
-                                <span title={x.picked ? "Has picked" : "Hasn't picked yet"}>{x.picked ? "✅" : "⏳"}</span>
-                              </>
-                            )}
-                            <SendLink
-                              size="xs"
-                              url={pageUrl(`#/t/${p.id}.${x.token}`)}
-                              text={`🎅 ${p.name ? p.name + ": " : ""}${x.name}, this is your Secret Santa link:`}
-                              label="🔗"
-                            />
-                            <Button size="xs" variant="secondary" asChild>
-                              <a href={pageUrl(`#/t/${p.id}.${x.token}`)} target="_blank" rel="noopener noreferrer">
-                                {p.activated && !x.picked ? "Pick" : "Open"}
-                              </a>
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  );
-                })}
+      {/* One column on phones, two side by side on wide screens; cards size to their content. */}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        {parties?.map((p) => (
+          <Card key={p.id} className="min-w-0">
+            <CardHeader
+              role="button"
+              tabIndex={0}
+              aria-expanded={open.has(p.id)}
+              onClick={() => toggle(p.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  toggle(p.id);
+                }
+              }}
+              className="cursor-pointer select-none"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <CardTitle className="min-w-0 break-words text-lg">{p.name || t.untitled}</CardTitle>
+                <span
+                  className={cn("shrink-0 text-muted-foreground transition-transform", open.has(p.id) && "rotate-180")}
+                  aria-hidden
+                >
+                  ▾
+                </span>
               </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant={p.allPicked ? "default" : p.activated ? "accent" : "secondary"}>
+                  {p.allPicked ? t.statusDone : p.activated ? t.suPicking : t.suWaiting}
+                </Badge>
+                {p.date && <Badge variant="secondary">🗓️ {formatWhenShort(p.date, t.locale)}</Badge>}
+                {p.budget && <Badge variant="secondary">💰 {p.budget}</Badge>}
+                <Badge variant="secondary">👥 {t.people(p.people.length)}</Badge>
+              </div>
+              <CardDescription className="break-all text-xs">
+                {t.suUpdated(formatWhenShort(p.updatedAt, t.locale))} · <span className="font-mono">{p.id}</span>
+              </CardDescription>
+            </CardHeader>
+            {open.has(p.id) && (
+              <CardContent>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Button size="sm" variant="outline" asChild>
+                    <a href={pageUrl(`#/a/${p.id}.${p.adminToken}`)} target="_blank" rel="noopener noreferrer">
+                      🛠️ {t.suOpenAdmin}
+                    </a>
+                  </Button>
+                  <SendLink t={t} url={pageUrl(`#/e/${p.id}`)} text={t.inviteText(p.name)} label={`📨 ${t.copyInvite}`} />
+                </div>
+                <p className="truncate rounded-lg bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
+                  {pageUrl(`#/e/${p.id}`)}
+                </p>
+                {p.people.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t.waitingFor}</p>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {groupsOf(p.people).map((g) => {
+                      const leader = g.members.find((x) => x.isSelf);
+                      const title =
+                        g.key === "organizer" ? t.suOrgGroup : leader ? t.groupOf(leader.name) : t.suNoLeaderGroup;
+                      return (
+                        <div key={g.key} className="flex flex-col gap-1.5">
+                          <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                            {title} · {g.members.length}
+                            {!leader && g.key !== "organizer" && (
+                              <Badge variant="outline" className="border-destructive/40 normal-case text-destructive">
+                                ⚠️ {t.suNoLeaderWarn}
+                              </Badge>
+                            )}
+                          </div>
+                          <ul className="flex flex-col gap-1.5 text-sm">
+                            {g.members.map((x) => (
+                              <li
+                                key={x.name}
+                                className={cn(
+                                  // Phones: names on one line, actions wrap under them when tight.
+                                  "flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg px-3 py-2",
+                                  x.isSelf ? "bg-primary/10 ring-1 ring-primary/30" : "bg-muted"
+                                )}
+                              >
+                                <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+                                  <span className="min-w-0 truncate font-semibold">
+                                    {x.isSelf && <span title={t.suLeaderTitle}>👑 </span>}
+                                    {x.name}
+                                    {x.isSelf && (
+                                      <span className="font-normal text-muted-foreground">
+                                        {" "}· {g.key === "organizer" ? t.suOrganizer : t.suLeader}
+                                      </span>
+                                    )}
+                                  </span>
+                                  {p.activated && (
+                                    <>
+                                      <span className="shrink-0 text-muted-foreground">→</span>
+                                      <span className="min-w-0 truncate font-semibold text-primary">{x.receiver ?? "—"}</span>
+                                      <span className="shrink-0" title={x.picked ? t.suPicked : t.suNotPicked}>
+                                        {x.picked ? "✅" : "⏳"}
+                                      </span>
+                                    </>
+                                  )}
+                                </span>
+                                <span className="ml-auto flex shrink-0 gap-1.5">
+                                  <SendLink
+                                    t={t}
+                                    size="xs"
+                                    url={pageUrl(`#/t/${p.id}.${x.token}`)}
+                                    text={t.shareText(x.name, p.name)}
+                                    label="🔗"
+                                  />
+                                  <Button size="xs" variant="secondary" asChild>
+                                    <a href={pageUrl(`#/t/${p.id}.${x.token}`)} target="_blank" rel="noopener noreferrer">
+                                      {p.activated && !x.picked ? t.pickForThem : t.openForThem}
+                                    </a>
+                                  </Button>
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
             )}
-          </CardContent>
-          )}
-        </Card>
-      ))}
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }

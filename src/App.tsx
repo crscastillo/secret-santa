@@ -82,7 +82,14 @@ export default function App() {
   return (
     <div className="relative isolate min-h-dvh bg-gradient-to-b from-primary via-primary to-muted bg-fixed">
       <div className="bg-grid pointer-events-none absolute inset-x-0 top-0 h-[280px] opacity-50" aria-hidden />
-      <div className="relative z-10 mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-4 pb-10" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+      <div
+        className={cn(
+          "relative z-10 mx-auto flex min-h-dvh flex-col gap-5 px-4 pb-10",
+          // The super page is an admin dashboard: use the room on tablets and desktops.
+          route.k === "super" ? "max-w-md md:max-w-3xl xl:max-w-6xl md:px-6" : "max-w-md"
+        )}
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
+      >
         <header className="flex h-16 items-center justify-between">
           <a
             className="flex items-center gap-1.5 text-xl font-extrabold text-primary-foreground drop-shadow-sm"
@@ -123,7 +130,7 @@ export default function App() {
           {route.k === "admin" && <Admin t={t} id={route.id} admin={route.admin} />}
           {route.k === "matches" && <Matches t={t} id={route.id} admin={route.admin} />}
           {route.k === "token" && <TokenReveal t={t} id={route.id} token={route.token} />}
-          {route.k === "super" && <Super />}
+          {route.k === "super" && <Super t={t} />}
         </main>
         <footer className="pt-4 text-center text-xs text-muted-foreground">
           {t.devBy}{" "}
