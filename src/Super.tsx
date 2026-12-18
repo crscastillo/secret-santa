@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listAllParties, type SuperParty } from "./cloud";
+import { listAllParties, setArchived, type SuperParty } from "./cloud";
 import type { Dict } from "./i18n";
 import { formatWhenShort } from "./when";
 import { Button } from "@/components/ui/button";
@@ -118,6 +118,23 @@ function AllParties({ t }: { t: Dict }) {
   const [busy, setBusy] = useState(false);
   // Parties start collapsed; expand the ones you need (kept across refreshes).
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [showArchived, setShowArchived] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState<string | null>(null);
+  const archive = async (id: string, archived: boolean) => {
+    setArchiving(id);
+    setErr("");
+    try {
+      await setArchived(id, archived);
+      setConfirmArchive(null);
+      setParties((cur) =>
+        cur?.map((p) => (p.id === id ? { ...p, archivedAt: archived ? new Date().toISOString() : null } : p)) ?? cur
+      );
+    } catch {
+      setErr(t.errGeneric);
+    }
+    setArchiving(null);
+  };
   const toggle = (id: string) =>
     setOpen((cur) => {
       const next = new Set(cur);
@@ -141,7 +158,10 @@ function AllParties({ t }: { t: Dict }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const totalPeople = parties?.reduce((n, p) => n + p.people.length, 0) ?? 0;
+  const active = parties?.filter((p) => !p.archivedAt) ?? null;
+  const archivedCount = (parties?.length ?? 0) - (active?.length ?? 0);
+  const visible = showArchived ? parties : active;
+  const totalPeople = active?.reduce((n, p) => n + p.people.length, 0) ?? 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -149,18 +169,26 @@ function AllParties({ t }: { t: Dict }) {
         <CardHeader className="md:flex-row md:items-center md:justify-between md:gap-4">
           <div className="flex flex-col gap-1">
             <CardTitle>{t.suTitle}</CardTitle>
-            <CardDescription>{parties ? t.suSummary(parties.length, totalPeople) : t.suLoading}</CardDescription>
+            <CardDescription>
+              {active ? t.suSummary(active.length, totalPeople) : t.suLoading}
+              {archivedCount > 0 && ` · ${t.suArchivedCount(archivedCount)}`}
+            </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={load} disabled={busy}>
               {busy ? t.suLoading : `🔄 ${t.refresh}`}
             </Button>
-            {parties && parties.length > 0 &&
+            {visible && visible.length > 0 &&
               (open.size > 0 ? (
                 <Button variant="ghost" onClick={() => setOpen(new Set())}>{t.suCollapseAll}</Button>
               ) : (
-                <Button variant="ghost" onClick={() => setOpen(new Set(parties.map((p) => p.id)))}>{t.suExpandAll}</Button>
+                <Button variant="ghost" onClick={() => setOpen(new Set(visible.map((p) => p.id)))}>{t.suExpandAll}</Button>
               ))}
+            {archivedCount > 0 && (
+              <Button variant="ghost" aria-pressed={showArchived} onClick={() => setShowArchived((v) => !v)}>
+                🗄️ {showArchived ? t.suHideArchived : t.suShowArchived(archivedCount)}
+              </Button>
+            )}
           </div>
         </CardHeader>
         {err && (
@@ -172,8 +200,8 @@ function AllParties({ t }: { t: Dict }) {
 
       {/* One column on phones, two side by side on wide screens; cards size to their content. */}
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        {parties?.map((p) => (
-          <Card key={p.id} className="min-w-0">
+        {visible?.map((p) => (
+          <Card key={p.id} className={cn("min-w-0", p.archivedAt && "opacity-75")}>
             <CardHeader
               role="button"
               tabIndex={0}
@@ -197,6 +225,7 @@ function AllParties({ t }: { t: Dict }) {
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
+                {p.archivedAt && <Badge variant="muted">🗄️ {t.suArchived}</Badge>}
                 <Badge variant={p.allPicked ? "default" : p.activated ? "accent" : "secondary"}>
                   {p.allPicked ? t.statusDone : p.activated ? t.suPicking : t.suWaiting}
                 </Badge>
@@ -210,6 +239,29 @@ function AllParties({ t }: { t: Dict }) {
             </CardHeader>
             {open.has(p.id) && (
               <CardContent>
+                {p.archivedAt ? (
+                  <div className="flex flex-col gap-2 rounded-xl bg-muted p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-muted-foreground">
+                      {t.suArchivedNote(formatWhenShort(p.archivedAt, t.locale))}
+                    </p>
+                    <Button size="sm" variant="outline" disabled={archiving === p.id} onClick={() => archive(p.id, false)}>
+                      ↩️ {t.suUnarchive}
+                    </Button>
+                  </div>
+                ) : confirmArchive === p.id ? (
+                  <div className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3">
+                    <p className="text-sm font-semibold">{t.suArchiveWarn}</p>
+                    <div className="flex gap-2">
+                      <Button size="sm" disabled={archiving === p.id} onClick={() => archive(p.id, true)}>
+                        {t.suArchiveYes}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmArchive(null)}>
+                        {t.cancel}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+                {!p.archivedAt && (
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <Button size="sm" variant="outline" asChild>
                     <a href={pageUrl(`#/a/${p.id}.${p.adminToken}`)} target="_blank" rel="noopener noreferrer">
@@ -217,10 +269,18 @@ function AllParties({ t }: { t: Dict }) {
                     </a>
                   </Button>
                   <SendLink t={t} url={pageUrl(`#/e/${p.id}`)} text={t.inviteText(p.name)} label={`📨 ${t.copyInvite}`} />
+                  {confirmArchive !== p.id && (
+                    <Button size="sm" variant="ghost" className="sm:ml-auto" onClick={() => setConfirmArchive(p.id)}>
+                      🗄️ {t.suArchive}
+                    </Button>
+                  )}
                 </div>
+                )}
+                {!p.archivedAt && (
                 <p className="truncate rounded-lg bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
                   {pageUrl(`#/e/${p.id}`)}
                 </p>
+                )}
                 {p.people.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{t.waitingFor}</p>
                 ) : (
@@ -269,6 +329,7 @@ function AllParties({ t }: { t: Dict }) {
                                     </>
                                   )}
                                 </span>
+                                {!p.archivedAt && (
                                 <span className="ml-auto flex shrink-0 gap-1.5">
                                   <SendLink
                                     t={t}
@@ -283,6 +344,7 @@ function AllParties({ t }: { t: Dict }) {
                                     </a>
                                   </Button>
                                 </span>
+                                )}
                               </li>
                             ))}
                           </ul>

@@ -41,6 +41,8 @@ interface Party {
   date?: string | null;
   /** Try to keep each group from giving to its own members. Missing (older parties) = on. */
   separateGroups?: boolean;
+  /** Set by the super page: hides the party from every link until unarchived. */
+  archivedAt?: string | null;
   activatedAt: string | null;
   drawnAt: string | null;
   participants: Participant[];
@@ -48,13 +50,23 @@ interface Party {
 
 const tableUrl = (query?: string) => `${URL_}/rest/v1/${TABLE}${query ? `?${query}` : ""}`;
 
-async function getParty(id: string): Promise<Party | null> {
+/** The party row as stored, archived or not. Only the super page's archive toggle uses this. */
+async function fetchParty(id: string): Promise<Party | null> {
   const res = await fetch(tableUrl(`id=eq.${id}&select=data`), {
     headers: { apikey: KEY!, Authorization: `Bearer ${KEY}` },
   });
   if (!res.ok) throw new CloudError("error");
   const rows = (await res.json()) as { data: Party }[];
   return rows.length > 0 ? rows[0].data : null;
+}
+
+/**
+ * The party for every regular page (organizer, join, pick, matches). An archived party
+ * reads as missing here, so none of its links work until the super page unarchives it.
+ */
+async function getParty(id: string): Promise<Party | null> {
+  const party = await fetchParty(id);
+  return party && !party.archivedAt ? party : null;
 }
 
 async function putParty(party: Party): Promise<void> {
@@ -377,6 +389,7 @@ export interface SuperParty {
   budget: string;
   date: string | null;
   updatedAt: string;
+  archivedAt: string | null;
   activated: boolean;
   allPicked: boolean;
   people: { name: string; token: string; group: string; isSelf: boolean; receiver: string | null; picked: boolean }[];
@@ -399,6 +412,7 @@ export async function listAllParties(): Promise<SuperParty[]> {
       budget: p.budget,
       date: p.date ?? null,
       updatedAt: updated_at,
+      archivedAt: p.archivedAt ?? null,
       activated: p.activatedAt !== null,
       allPicked: p.drawnAt !== null,
       people: ps.map((x) => ({
@@ -411,4 +425,12 @@ export async function listAllParties(): Promise<SuperParty[]> {
       })),
     };
   });
+}
+
+/** Super page: archive (true) or bring back (false) a party. Nothing else about it changes. */
+export async function setArchived(id: string, archived: boolean): Promise<void> {
+  const party = await fetchParty(id);
+  if (!party) throw new CloudError("not_found");
+  party.archivedAt = archived ? new Date().toISOString() : null;
+  await putParty(party);
 }
