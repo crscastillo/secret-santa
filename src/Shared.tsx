@@ -779,7 +779,10 @@ export function MyEvents({ t }: { t: Dict }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!cloudEnabled || parties.length === 0) return null;
+  // Archived (or deleted) parties read as missing: leave them out of the list entirely.
+  // They stay saved on this device, so they show up again if the party is unarchived.
+  const shown = parties.filter((p) => info[p.id] !== null);
+  if (!cloudEnabled || shown.length === 0) return null;
 
   const now = Date.now();
   const dateOf = (p: PartyEntry) => {
@@ -791,7 +794,7 @@ export function MyEvents({ t }: { t: Dict }) {
     const d = dateOf(p);
     return d !== null && d < now - 6 * 3600e3;
   };
-  const upcoming = parties
+  const upcoming = shown
     .filter((p) => !isPastParty(p))
     .sort((a, b) => {
       const da = dateOf(a), db = dateOf(b);
@@ -800,7 +803,7 @@ export function MyEvents({ t }: { t: Dict }) {
       if (db !== null) return 1;
       return b.at - a.at;
     });
-  const past = parties.filter(isPastParty).sort((a, b) => (dateOf(b) ?? 0) - (dateOf(a) ?? 0));
+  const past = shown.filter(isPastParty).sort((a, b) => (dateOf(b) ?? 0) - (dateOf(a) ?? 0));
 
   const row = (p: PartyEntry) => {
     const ev = info[p.id];
@@ -817,9 +820,7 @@ export function MyEvents({ t }: { t: Dict }) {
         </li>
       );
     const status =
-      ev === undefined ? null : ev === null ? (
-        <span className="text-destructive">{t.statusMissing}</span>
-      ) : ev.drawn ? (
+      !ev ? null : ev.drawn ? (
         <span>✅ {t.statusDone}</span>
       ) : ev.active ? (
         <span className="text-secondary">🎴 {t.statusPicking(ev.pickedCount, ev.participants.length)}</span>
