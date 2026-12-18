@@ -641,6 +641,9 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
 export function Matches({ t, id, admin }: { t: Dict; id: string; admin: string }) {
   const [list, setList] = useState<Allocation[] | null | undefined>(undefined);
   const [notActive, setNotActive] = useState(false);
+  // Spoiler gate, asked on every visit: 0 = "are you sure?", 1 = "why?", 2 = show.
+  const [gate, setGate] = useState<0 | 1 | 2>(0);
+  const adminHref = `#/a/${id}.${admin}`;
 
   useEffect(() => {
     getAllocations(id, admin)
@@ -666,6 +669,40 @@ export function Matches({ t, id, admin }: { t: Dict; id: string; admin: string }
       </Card>
     );
   if (list === null) return <NotFound t={t} />;
+
+  if (gate < 2)
+    return (
+      <Card className="animate-in fade-in zoom-in-95 duration-300">
+        <CardContent className="items-center py-10 text-center">
+          <div className="text-6xl">{gate === 0 ? "🙈" : "🤔"}</div>
+          {gate === 0 ? (
+            <>
+              <h1 className="text-2xl font-extrabold">{t.spoilerTitle}</h1>
+              <p className="text-muted-foreground">{t.spoilerBody}</p>
+              <Button size="lg" className="w-full" asChild>
+                <a href={adminHref}>{t.spoilerNo}</a>
+              </Button>
+              <Button variant="ghost" className="w-full" onClick={() => setGate(1)}>
+                {t.spoilerYes}
+              </Button>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-extrabold">{t.spoilerWhy}</h1>
+              <div className="flex w-full flex-col gap-2 text-left">
+                {/* Lost links have a better fix that spoils nothing: resend from the organizer page. */}
+                <ChoiceRow icon="🔗" title={t.whyLostLink} sub={t.whyLostLinkSub} href={adminHref} />
+                <ChoiceRow icon="😬" title={t.whyCurious} sub={t.whyCuriousSub} href={adminHref} />
+                <ChoiceRow icon="🧾" title={t.whyNeed} sub={t.whyNeedSub} onClick={() => setGate(2)} />
+              </div>
+              <Button variant="link" className="mx-auto" asChild>
+                <a href={adminHref}>{t.backToAdmin}</a>
+              </Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    );
 
   const groups = groupParticipants(t, list);
   return (
@@ -695,6 +732,26 @@ export function Matches({ t, id, admin }: { t: Dict; id: string; admin: string }
         </Button>
       </CardContent>
     </Card>
+  );
+}
+
+/** A tappable answer row: a link (href) or an action (onClick). */
+function ChoiceRow({ icon, title, sub, href, onClick }: { icon: string; title: string; sub: string; href?: string; onClick?: () => void }) {
+  const cls =
+    "flex w-full items-center gap-3 rounded-2xl border-2 border-border bg-card p-3.5 text-left transition hover:border-primary/40 hover:bg-muted active:scale-[.98]";
+  const body = (
+    <>
+      <span className="text-2xl">{icon}</span>
+      <span>
+        <b className="block">{title}</b>
+        <small className="block text-sm text-muted-foreground">{sub}</small>
+      </span>
+    </>
+  );
+  return href ? (
+    <a href={href} className={cls}>{body}</a>
+  ) : (
+    <button type="button" onClick={onClick} className={cls}>{body}</button>
   );
 }
 
