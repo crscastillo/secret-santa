@@ -6,6 +6,7 @@ import {
   cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, removePerson, renamePerson, activateEvent, reveal, pickPaper,
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
+import { formatWhen } from "./when";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -143,7 +144,9 @@ function NotFound({ t }: { t: Dict }) {
 }
 
 /** Button on the home screen: creates a shared event and opens the organizer page. */
-export function InviteButton({ t, event, budget, primary }: { t: Dict; event: string; budget: string; primary?: boolean }) {
+export function InviteButton({
+  t, event, budget, date = "", primary,
+}: { t: Dict; event: string; budget: string; date?: string; primary?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!cloudEnabled) return null;
@@ -157,7 +160,7 @@ export function InviteButton({ t, event, budget, primary }: { t: Dict; event: st
           setBusy(true);
           setErr("");
           try {
-            const r = await createEvent(event, budget);
+            const r = await createEvent(event, budget, date);
             rememberEvent(r.id, r.admin_token, event.trim());
             location.hash = `#/a/${r.id}.${r.admin_token}`;
           } catch (e) {
@@ -240,6 +243,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
     <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <CardHeader>
         <CardTitle>{ev.name || t.adminTitle}</CardTitle>
+        {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date)}</Badge>}
         <CardDescription>{t.adminSub}</CardDescription>
       </CardHeader>
       <CardContent>
@@ -637,6 +641,7 @@ export function Join({ t, id }: { t: Dict; id: string }) {
       <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <CardHeader>
         <CardTitle>{t.joinTitle(ev.name)}</CardTitle>
+        {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date)}</Badge>}
         {ev.budget && <Badge variant="accent" className="w-fit">💰 {t.budgetLine(ev.budget)}</Badge>}
       </CardHeader>
       <CardContent>
@@ -792,7 +797,7 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
         <Reveal
           key={activeToken}
           t={t}
-          p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined }}
+          p={{ g: me.giver, r: me.receiver, e: me.event || undefined, b: me.budget || undefined, d: me.date || undefined }}
         />
         {groupPanel}
       </div>
@@ -806,6 +811,7 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
             <div className="text-6xl">⏳</div>
             <h1 className="text-2xl font-extrabold">{t.joinedTitle(me.giver)}</h1>
             {me.event && <Badge variant="secondary" className="w-fit">{me.event}</Badge>}
+            {me.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(me.date)}</Badge>}
             <p className="text-muted-foreground">{t.waitingActivate}</p>
             {fromJoin && <p className="rounded-full bg-accent/20 px-4 py-2 font-semibold text-accent-foreground">{t.keepPage}</p>}
             <Button className="w-full" onClick={load}>{t.refresh}</Button>

@@ -155,6 +155,7 @@ function AllParties() {
                 {p.allPicked ? "Everyone picked" : p.activated ? "Picking" : "Waiting to activate"}
               </Badge>
               {p.budget && <Badge variant="secondary">💰 {p.budget}</Badge>}
+              {p.date && <Badge variant="secondary">🗓️ {new Date(p.date).toLocaleString()}</Badge>}
               <Badge variant="secondary">{p.people.length} people</Badge>
             </div>
             <CardDescription className="text-xs">

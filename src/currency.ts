@@ -67,18 +67,31 @@ export function currencyOptions(): string[] {
   return local === "USD" ? ["USD"] : ["USD", local];
 }
 
-/** "25000" + "CRC" → "CRC 25,000"; "20" + "USD" → "$20". English formatting keeps "$" for
- * USD only (MXN shows as "MX$"), so the text is unambiguous for everyone who reads it. */
+/**
+ * Short symbol for a currency: "₡" for CRC, "€" for EUR, "$" for USD. Other dollars and
+ * pesos also narrow to "$", so those get their prefixed form instead ("MX$", "CA$") to
+ * never be mistaken for US dollars.
+ */
+export function currencySymbol(currency: string): string {
+  try {
+    const part = (display: "narrowSymbol" | "symbol") =>
+      new Intl.NumberFormat("en", { style: "currency", currency, currencyDisplay: display })
+        .formatToParts(0)
+        .find((p) => p.type === "currency")?.value ?? currency;
+    const narrow = part("narrowSymbol");
+    return narrow === "$" && currency !== "USD" ? part("symbol") : narrow;
+  } catch {
+    return currency;
+  }
+}
+
+/** "25000" + "CRC" → "₡25,000"; "20" + "USD" → "$20"; "300" + "MXN" → "MX$300". */
 export function formatBudget(amount: string, currency: string): string {
   const n = Number(amount.replace(/,/g, ""));
   if (!amount.trim() || !isFinite(n) || n <= 0) return "";
   try {
-    return new Intl.NumberFormat("en", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(n);
+    const num = new Intl.NumberFormat("en", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n);
+    return `${currencySymbol(currency)}${num}`;
   } catch {
     return `${n} ${currency}`;
   }

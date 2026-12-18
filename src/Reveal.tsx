@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Dict } from "./i18n";
 import type { Payload } from "./draw";
+import { formatWhen } from "./when";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -27,6 +28,7 @@ export function Reveal({ t, p }: { t: Dict; p: Payload | null }) {
         {p.e && (
           <span className="rounded-full bg-secondary/10 px-4 py-1 text-sm font-bold text-secondary">{p.e}</span>
         )}
+        {p.d && formatWhen(p.d) && <span className="text-sm font-semibold text-muted-foreground">🗓️ {formatWhen(p.d)}</span>}
         <h1 className="text-2xl font-extrabold">{t.hello(p.g)}</h1>
         {!shown ? (
           <>

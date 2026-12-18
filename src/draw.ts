@@ -3,6 +3,7 @@ export interface Payload {
   r: string; // receiver
   e?: string; // event
   b?: string; // budget
+  d?: string; // party date, ISO instant
 }
 
 /** Shuffle then chain each person to the next: one big loop, nobody draws themselves. */

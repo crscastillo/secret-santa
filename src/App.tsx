@@ -7,7 +7,8 @@ import { Super } from "./Super";
 import { Join, Admin, Matches, TokenReveal, InviteButton, MyEvents } from "./Shared";
 import { cloudEnabled } from "./cloud";
 import { listMyParties } from "./myEvents";
-import { currencyOptions, formatBudget } from "./currency";
+import { currencyOptions, currencySymbol, formatBudget } from "./currency";
+import { toIso, nowLocalInput } from "./when";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -159,6 +160,8 @@ function Organizer({ t }: { t: Dict }) {
     currencies.includes(saved.currency) ? saved.currency : currencies[currencies.length - 1]
   );
   const budget = formatBudget(amount, currency);
+  const [when, setWhen] = useState<string>(saved.when ?? "");
+  const date = toIso(when);
   const [input, setInput] = useState("");
   const [screen, setScreen] = useState<Screen>("setup");
   const [pairs, setPairs] = useState<Record<string, string>>({});
@@ -167,9 +170,9 @@ function Organizer({ t }: { t: Dict }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ names, event, amount, currency }));
+      localStorage.setItem(STORE, JSON.stringify({ names, event, amount, currency, when }));
     } catch {}
-  }, [names, event, amount, currency]);
+  }, [names, event, amount, currency, when]);
 
   const add = () => {
     // allow pasting several names separated by commas / new lines
@@ -191,7 +194,7 @@ function Organizer({ t }: { t: Dict }) {
   if (screen === "phone")
     return <PhoneMode t={t} names={names} pairs={pairs} onDone={() => setScreen("result")} />;
   if (screen === "links")
-    return <Links t={t} names={names} pairs={pairs} event={event} budget={budget} onBack={() => setScreen("result")} />;
+    return <Links t={t} names={names} pairs={pairs} event={event} budget={budget} date={date} onBack={() => setScreen("result")} />;
 
   if (screen === "result")
     return (
@@ -229,6 +232,7 @@ function Organizer({ t }: { t: Dict }) {
                   onClick={() => {
                     setEvent("");
                     setAmount("");
+                    setWhen("");
                     setShowCreate(true);
                     setShowLocal(false);
                   }}
@@ -247,8 +251,9 @@ function Organizer({ t }: { t: Dict }) {
                       {t.budget}
                       <BudgetField t={t} amount={amount} setAmount={setAmount} currency={currency} setCurrency={setCurrency} currencies={currencies} />
                     </label>
+                    <DateField t={t} value={when} onChange={setWhen} />
                   </div>
-                  <InviteButton t={t} event={event} budget={budget} primary />
+                  <InviteButton t={t} event={event} budget={budget} date={date} primary />
                   <Button variant="link" className="mx-auto" onClick={() => setShowCreate(false)}>
                     ← {t.back}
                   </Button>
@@ -339,6 +344,7 @@ function Organizer({ t }: { t: Dict }) {
                   {t.budget}
                   <BudgetField t={t} amount={amount} setAmount={setAmount} currency={currency} setCurrency={setCurrency} currencies={currencies} />
                 </label>
+                <DateField t={t} value={when} onChange={setWhen} />
               </div>
             )}
 
@@ -346,7 +352,7 @@ function Organizer({ t }: { t: Dict }) {
             <Button size="lg" disabled={names.length < 3} onClick={doDraw}>
               {t.draw}
             </Button>
-            {!cloudEnabled && <InviteButton t={t} event={event} budget={budget} />}
+            {!cloudEnabled && <InviteButton t={t} event={event} budget={budget} date={date} />}
             {names.length > 0 && (
               <Button variant="ghost" onClick={() => setNames([])}>
                 {t.clear}
@@ -423,22 +429,43 @@ function BudgetField({
               type="button"
               role="radio"
               aria-checked={currency === c}
+              aria-label={c}
+              title={c}
               onClick={() => setCurrency(c)}
               className={cn(
                 "rounded-lg px-3 text-sm font-bold transition",
                 currency === c ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
               )}
             >
-              {c}
+              {currencySymbol(c)}
             </button>
           ))}
         </div>
       ) : (
-        <span className="grid shrink-0 place-items-center rounded-xl border border-input px-3 text-sm font-bold text-muted-foreground">
-          {currency}
+        <span
+          title={currency}
+          className="grid shrink-0 place-items-center rounded-xl border border-input px-3 text-sm font-bold text-muted-foreground"
+        >
+          {currencySymbol(currency)}
         </span>
       )}
     </div>
+  );
+}
+
+/** Native date+time picker: the browser shows it in the device's own date/time format. */
+function DateField({ t, value, onChange }: { t: Dict; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+      {t.partyDate}
+      <Input
+        type="datetime-local"
+        value={value}
+        min={nowLocalInput()}
+        onChange={(e) => onChange(e.target.value)}
+        className="text-foreground"
+      />
+    </label>
   );
 }
 
@@ -556,6 +583,7 @@ function Links({
   pairs,
   event,
   budget,
+  date,
   onBack,
 }: {
   t: Dict;
@@ -563,6 +591,7 @@ function Links({
   pairs: Record<string, string>;
   event: string;
   budget: string;
+  date: string;
   onBack: () => void;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
@@ -572,6 +601,7 @@ function Links({
       r: pairs[n],
       e: event.trim() || undefined,
       b: budget.trim() || undefined,
+      d: date || undefined,
     })}`;
   const text = (n: string) => t.shareText(n, event.trim());
 

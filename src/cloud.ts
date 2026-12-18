@@ -37,6 +37,8 @@ interface Party {
   adminToken: string;
   name: string;
   budget: string;
+  /** When the party happens, as an ISO instant. Missing on parties made before dates existed. */
+  date?: string | null;
   activatedAt: string | null;
   drawnAt: string | null;
   participants: Participant[];
@@ -76,6 +78,7 @@ export interface ParticipantInfo {
 export interface EventInfo {
   name: string;
   budget: string;
+  date: string | null;
   active: boolean;
   drawn: boolean;
   participants: ParticipantInfo[];
@@ -85,6 +88,7 @@ export interface EventInfo {
 export interface Mine {
   event: string;
   budget: string;
+  date: string | null;
   giver: string;
   active: boolean;
   picked: boolean;
@@ -105,12 +109,13 @@ export interface Allocation {
   picked: boolean;
 }
 
-export async function createEvent(name: string, budget: string): Promise<{ id: string; admin_token: string }> {
+export async function createEvent(name: string, budget: string, date = ""): Promise<{ id: string; admin_token: string }> {
   const party: Party = {
     id: uid(),
     adminToken: uid(),
     name: (name ?? "").trim().slice(0, 50),
     budget: (budget ?? "").trim().slice(0, 20),
+    date: date && !isNaN(Date.parse(date)) ? date : null,
     activatedAt: null,
     drawnAt: null,
     participants: [],
@@ -125,6 +130,7 @@ export async function getEvent(id: string): Promise<EventInfo | null> {
   return {
     name: party.name,
     budget: party.budget,
+    date: party.date ?? null,
     active: party.activatedAt !== null,
     drawn: party.drawnAt !== null,
     participants: party.participants.map((p) => ({ name: p.name, groupId: p.groupId, isSelf: p.isSelf })),
@@ -297,6 +303,7 @@ export async function reveal(id: string, token: string): Promise<Mine | null> {
   return {
     event: party.name,
     budget: party.budget,
+    date: party.date ?? null,
     giver: me.name,
     active: party.activatedAt !== null,
     picked: me.revealed,
@@ -338,6 +345,7 @@ export interface SuperParty {
   adminToken: string;
   name: string;
   budget: string;
+  date: string | null;
   updatedAt: string;
   activated: boolean;
   allPicked: boolean;
@@ -359,6 +367,7 @@ export async function listAllParties(): Promise<SuperParty[]> {
       adminToken: p.adminToken,
       name: p.name,
       budget: p.budget,
+      date: p.date ?? null,
       updatedAt: updated_at,
       activated: p.activatedAt !== null,
       allPicked: p.drawnAt !== null,
