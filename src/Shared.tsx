@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Link2, Pencil, X } from "lucide-react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
@@ -7,6 +7,7 @@ import {
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
 import { formatWhen } from "./when";
+import { enableNotify, notifyPermission, showNotification } from "./notify";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -261,7 +262,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
     <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <CardHeader>
         <CardTitle>{ev.name || t.adminTitle}</CardTitle>
-        {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date)}</Badge>}
+        {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date, t.locale)}</Badge>}
         {ev.budget && <Badge variant="accent" className="w-fit">💰 {t.budgetLine(ev.budget)}</Badge>}
         {!ev.active && <CardDescription>{t.adminSub}</CardDescription>}
       </CardHeader>
@@ -667,7 +668,7 @@ export function Join({ t, id }: { t: Dict; id: string }) {
       <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <CardHeader>
         <CardTitle>{t.joinTitle(ev.name)}</CardTitle>
-        {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date)}</Badge>}
+        {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date, t.locale)}</Badge>}
         {ev.budget && <Badge variant="accent" className="w-fit">💰 {t.budgetLine(ev.budget)}</Badge>}
       </CardHeader>
       <CardContent>
@@ -793,6 +794,34 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
     load();
   }, [load]);
 
+  // While waiting for the organizer to activate, check every few seconds (and as soon as
+  // the tab comes back into view) so the pick screen appears on its own.
+  const waiting = me != null && !me.active;
+  useEffect(() => {
+    if (!waiting) return;
+    const i = setInterval(load, 5000);
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(i);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [waiting, load]);
+
+  // System notification when the picking starts while this page sits in the background.
+  const [notifyPerm, setNotifyPerm] = useState(notifyPermission);
+  const wasActive = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    if (wasActive.current === false && me.active && document.visibilityState === "hidden") {
+      showNotification(t.notifyTitle(me.event), t.notifyBody(me.giver), `ss-start-${id}`);
+    }
+    wasActive.current = me.active;
+  }, [me, id, t]);
+  useEffect(() => {
+    wasActive.current = null;
+  }, [activeToken]);
+
   const copyLink = async (tok: string) => {
     try {
       await navigator.clipboard.writeText(`${base()}#/t/${id}.${tok}`);
@@ -837,10 +866,20 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
             <div className="text-6xl">⏳</div>
             <h1 className="text-2xl font-extrabold">{t.joinedTitle(me.giver)}</h1>
             {me.event && <Badge variant="secondary" className="w-fit">{me.event}</Badge>}
-            {me.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(me.date)}</Badge>}
+            {me.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(me.date, t.locale)}</Badge>}
             <p className="text-muted-foreground">{t.waitingActivate}</p>
             {fromJoin && <p className="rounded-full bg-accent/20 px-4 py-2 font-semibold text-accent-foreground">{t.keepPage}</p>}
             <Button className="w-full" onClick={load}>{t.refresh}</Button>
+            {notifyPerm === "default" && (
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={async () => setNotifyPerm(await enableNotify())}
+              >
+                🔔 {t.notifyMe}
+              </Button>
+            )}
+            {notifyPerm === "granted" && <p className="text-sm font-semibold text-secondary">🔔 {t.notifyOn}</p>}
 
             {!showAddGroup ? (
               <Button variant="link" className="mx-auto" onClick={() => setShowAddGroup(true)}>
