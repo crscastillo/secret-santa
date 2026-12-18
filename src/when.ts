@@ -49,6 +49,26 @@ export function formatWhen(iso: string | null | undefined, lang = "en"): string 
   }
 }
 
+/** Compact form for lists: "Thu, Dec 24, 7:00 PM" / "jue, 24 dic, 7:00 p.m." (year only
+ * when it isn't this year). */
+export function formatWhenShort(iso: string | null | undefined, lang = "en"): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat(dateLocale(lang), {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(d);
+  } catch {
+    return d.toLocaleString();
+  }
+}
+
 /** ISO instant → local "YYYY-MM-DDTHH:mm" (the DateField value), or "" if empty/invalid. */
 export function isoToLocal(iso: string | null | undefined): string {
   if (!iso) return "";

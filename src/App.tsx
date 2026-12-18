@@ -228,7 +228,7 @@ function Organizer({ t }: { t: Dict }) {
         <CardContent>
           {cloudEnabled && (
             <>
-              <MyEvents t={t} />
+              {!showCreate && <MyEvents t={t} />}
               {!showCreate ? (
                 <Button
                   size="lg"

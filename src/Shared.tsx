@@ -6,7 +6,7 @@ import {
   cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, participantTokens, setEventDate, removePerson, renamePerson, activateEvent, reveal, pickPaper,
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
-import { formatWhen, isoToLocal, isPast, toIso } from "./when";
+import { formatWhen, formatWhenShort, isoToLocal, isPast, toIso } from "./when";
 import { DateField } from "./DateField";
 import { enableNotify, notifyPermission, showNotification } from "./notify";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
@@ -698,9 +698,11 @@ export function Matches({ t, id, admin }: { t: Dict; id: string; admin: string }
   );
 }
 
-/** Home-screen dashboard: parties this browser created or joined. */
+/** Home-screen dashboard: parties this browser created or joined, with each one's live
+ * date and status, soonest first; parties whose date has passed fold away under "Past". */
 export function MyEvents({ t }: { t: Dict }) {
   const [parties, setParties] = useState<PartyEntry[]>(() => (cloudEnabled ? listMyParties() : []));
+  const [info, setInfo] = useState<Record<string, EventInfo | null>>({});
   const [confirmForget, setConfirmForget] = useState<string | null>(null);
   const keyOf = (p: PartyEntry) => `${p.role}-${p.id}`;
   const doForget = (p: PartyEntry) => {
@@ -708,40 +710,103 @@ export function MyEvents({ t }: { t: Dict }) {
     setConfirmForget(null);
     setParties((cur) => cur.filter((x) => keyOf(x) !== keyOf(p)));
   };
+
+  // Live details (date, status, current name) for each saved party, fetched once.
+  useEffect(() => {
+    const ids = [...new Set(parties.map((p) => p.id))];
+    ids.forEach((id) =>
+      getEvent(id)
+        .then((ev) => setInfo((cur) => ({ ...cur, [id]: ev })))
+        .catch(() => {})
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (!cloudEnabled || parties.length === 0) return null;
+
+  const now = Date.now();
+  const dateOf = (p: PartyEntry) => {
+    const d = info[p.id]?.date;
+    return d ? new Date(d).getTime() : null;
+  };
+  // A party is "past" once its date has gone by (a few hours' grace for the party itself).
+  const isPastParty = (p: PartyEntry) => {
+    const d = dateOf(p);
+    return d !== null && d < now - 6 * 3600e3;
+  };
+  const upcoming = parties
+    .filter((p) => !isPastParty(p))
+    .sort((a, b) => {
+      const da = dateOf(a), db = dateOf(b);
+      if (da !== null && db !== null) return da - db;
+      if (da !== null) return -1;
+      if (db !== null) return 1;
+      return b.at - a.at;
+    });
+  const past = parties.filter(isPastParty).sort((a, b) => (dateOf(b) ?? 0) - (dateOf(a) ?? 0));
+
+  const row = (p: PartyEntry) => {
+    const ev = info[p.id];
+    const name = ev?.name || p.name || t.untitled;
+    if (confirmForget === keyOf(p))
+      return (
+        // Forgetting an organizer entry drops the only saved copy of its admin link.
+        <li key={keyOf(p)} className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3">
+          <p className="text-sm font-semibold">{t.forgetAdminWarn(name)}</p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => doForget(p)}>{t.forget}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmForget(null)}>{t.cancel}</Button>
+          </div>
+        </li>
+      );
+    const status =
+      ev === undefined ? null : ev === null ? (
+        <span className="text-destructive">{t.statusMissing}</span>
+      ) : ev.drawn ? (
+        <span>✅ {t.statusDone}</span>
+      ) : ev.active ? (
+        <span className="text-secondary">🎴 {t.statusPicking(ev.pickedCount, ev.participants.length)}</span>
+      ) : (
+        <span>👥 {t.statusInviting(ev.participants.length)}</span>
+      );
+    return (
+      <li key={keyOf(p)} className="flex items-center gap-1 rounded-xl border border-border bg-card py-1 pl-1 pr-1">
+        <a className="flex min-w-0 flex-1 flex-col gap-0.5 px-2.5 py-2" href={p.href}>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-bold">{name}</span>
+            <Badge variant={p.role === "admin" ? "default" : "secondary"} className="shrink-0 px-2 py-0.5 text-[10px]">
+              {p.role === "admin" ? t.roleAdmin : t.roleGuest}
+            </Badge>
+          </span>
+          <span className="truncate text-sm font-semibold text-muted-foreground">
+            🗓️ {ev?.date ? formatWhenShort(ev.date, t.locale) : ev === undefined ? "…" : t.noDate}
+          </span>
+          {status && <span className="truncate text-xs font-semibold text-muted-foreground">{status}</span>}
+        </a>
+        <IconAction
+          label={`${t.forget} ${name}`}
+          variant="danger"
+          onClick={() => (p.role === "admin" ? setConfirmForget(keyOf(p)) : doForget(p))}
+        >
+          <X className="h-4 w-4" />
+        </IconAction>
+      </li>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.myParties}</h2>
-      <ul className="flex flex-col gap-2">
-        {parties.map((p) =>
-          confirmForget === keyOf(p) ? (
-            // Forgetting an organizer entry drops the only saved copy of its admin link.
-            <li key={keyOf(p)} className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3">
-              <p className="text-sm font-semibold">{t.forgetAdminWarn(p.name || t.untitled)}</p>
-              <div className="flex gap-2">
-                <Button size="sm" onClick={() => doForget(p)}>{t.forget}</Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmForget(null)}>{t.cancel}</Button>
-              </div>
-            </li>
-          ) : (
-          <li key={keyOf(p)} className="flex items-center gap-1 rounded-xl border border-border py-1 pl-1 pr-1">
-            <a className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2" href={p.href}>
-              <Badge variant={p.role === "admin" ? "default" : "secondary"} className="shrink-0 py-1">
-                {p.role === "admin" ? t.roleAdmin : t.roleGuest}
-              </Badge>
-              <span className="truncate font-bold">{p.name || t.untitled}</span>
-            </a>
-            <IconAction
-              label={`${t.forget} ${p.name}`}
-              variant="danger"
-              onClick={() => (p.role === "admin" ? setConfirmForget(keyOf(p)) : doForget(p))}
-            >
-              <X className="h-4 w-4" />
-            </IconAction>
-          </li>
-          )
-        )}
-      </ul>
+      {upcoming.length > 0 && <ul className="flex flex-col gap-2">{upcoming.map(row)}</ul>}
+      {past.length > 0 && (
+        <details className="group" open={upcoming.length === 0}>
+          <summary className="flex cursor-pointer list-none items-center justify-between py-1 text-sm font-bold text-muted-foreground">
+            {t.pastParties(past.length)}
+            <span className="transition-transform group-open:rotate-180">▾</span>
+          </summary>
+          <ul className="mt-2 flex flex-col gap-2 opacity-70">{past.map(row)}</ul>
+        </details>
+      )}
     </div>
   );
 }
