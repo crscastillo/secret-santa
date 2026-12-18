@@ -222,14 +222,14 @@ export async function renamePerson(id: string, admin: string, oldName: string, n
 }
 
 /**
- * Organizer-only: personal tokens of everyone she typed in herself (her own group), so
- * their links survive a reload and she can open their pick pages once picking starts.
- * People who joined from their own phone keep their links to themselves.
+ * Organizer-only: everyone's personal token, so she can resend a link to anyone who lost
+ * theirs — before, during or after the picking — and open her own group's pick pages.
+ * (She can already see every match, so this reveals nothing new to her.)
  */
-export async function adminGroupTokens(id: string, admin: string): Promise<Record<string, string>> {
+export async function participantTokens(id: string, admin: string): Promise<Record<string, string>> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
-  return Object.fromEntries(party.participants.filter((p) => p.groupId === ADMIN_GROUP).map((p) => [p.name, p.token]));
+  return Object.fromEntries(party.participants.map((p) => [p.name, p.token]));
 }
 
 export async function removePerson(id: string, admin: string, name: string): Promise<null> {

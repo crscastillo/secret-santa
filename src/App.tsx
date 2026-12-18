@@ -8,7 +8,8 @@ import { Join, Admin, Matches, TokenReveal, InviteButton, MyEvents } from "./Sha
 import { cloudEnabled } from "./cloud";
 import { listMyParties } from "./myEvents";
 import { currencyOptions, currencySymbol, formatBudget } from "./currency";
-import { toIso, nowLocalInput } from "./when";
+import { toIso, isPast } from "./when";
+import { DateField } from "./DateField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -160,8 +161,10 @@ function Organizer({ t }: { t: Dict }) {
     currencies.includes(saved.currency) ? saved.currency : currencies[currencies.length - 1]
   );
   const budget = formatBudget(amount, currency);
-  const [when, setWhen] = useState<string>(saved.when ?? "");
-  const date = toIso(when);
+  // A remembered date that has since passed is dropped rather than offered again.
+  const [when, setWhen] = useState<string>(() => (saved.when && !isPast(saved.when) ? saved.when : ""));
+  const whenPast = when !== "" && isPast(when);
+  const date = whenPast ? "" : toIso(when);
   const [separateGroups, setSeparateGroups] = useState(true);
   const [input, setInput] = useState("");
   const [screen, setScreen] = useState<Screen>("setup");
@@ -267,7 +270,7 @@ function Organizer({ t }: { t: Dict }) {
                       </span>
                     </label>
                   </div>
-                  <InviteButton t={t} event={event} budget={budget} date={date} separateGroups={separateGroups} primary />
+                  <InviteButton t={t} event={event} budget={budget} date={date} separateGroups={separateGroups} disabled={whenPast} primary />
                   <Button variant="link" className="mx-auto" onClick={() => setShowCreate(false)}>
                     ← {t.back}
                   </Button>
@@ -366,7 +369,7 @@ function Organizer({ t }: { t: Dict }) {
             <Button size="lg" disabled={names.length < 3} onClick={doDraw}>
               {t.draw}
             </Button>
-            {!cloudEnabled && <InviteButton t={t} event={event} budget={budget} date={date} />}
+            {!cloudEnabled && <InviteButton t={t} event={event} budget={budget} date={date} disabled={whenPast} />}
             {names.length > 0 && (
               <Button variant="ghost" onClick={() => setNames([])}>
                 {t.clear}
@@ -464,22 +467,6 @@ function BudgetField({
         </span>
       )}
     </div>
-  );
-}
-
-/** Native date+time picker: the browser shows it in the device's own date/time format. */
-function DateField({ t, value, onChange }: { t: Dict; value: string; onChange: (v: string) => void }) {
-  return (
-    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
-      {t.partyDate}
-      <Input
-        type="datetime-local"
-        value={value}
-        min={nowLocalInput()}
-        onChange={(e) => onChange(e.target.value)}
-        className="text-foreground"
-      />
-    </label>
   );
 }
 

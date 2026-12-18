@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Link2, Pencil, Ticket, X } from "lucide-react";
+import { Check, Copy, Link2, Pencil, Share2, Ticket, X } from "lucide-react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
-  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, adminGroupTokens, removePerson, renamePerson, activateEvent, reveal, pickPaper,
+  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, participantTokens, removePerson, renamePerson, activateEvent, reveal, pickPaper,
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
 import { formatWhen } from "./when";
@@ -164,8 +164,16 @@ function NotFound({ t }: { t: Dict }) {
 
 /** Button on the home screen: creates a shared event and opens the organizer page. */
 export function InviteButton({
-  t, event, budget, date = "", separateGroups = true, primary,
-}: { t: Dict; event: string; budget: string; date?: string; separateGroups?: boolean; primary?: boolean }) {
+  t, event, budget, date = "", separateGroups = true, disabled = false, primary,
+}: {
+  t: Dict;
+  event: string;
+  budget: string;
+  date?: string;
+  separateGroups?: boolean;
+  disabled?: boolean;
+  primary?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!cloudEnabled) return null;
@@ -174,7 +182,7 @@ export function InviteButton({
       <Button
         size="lg"
         variant={primary ? "default" : "outline"}
-        disabled={busy}
+        disabled={busy || disabled}
         onClick={async () => {
           setBusy(true);
           setErr("");
@@ -215,13 +223,13 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
-  // name → token for everyone the organizer typed in, loaded from the party itself so
-  // their links (and pick pages) survive reloads and activation.
+  // name → personal token for everyone, loaded from the party itself so the organizer can
+  // resend anyone's link at any stage, and open her own group's pick pages.
   const [tokens, setTokens] = useState<Record<string, string>>({});
   const namesKey = ev ? ev.participants.map((p) => p.name).join("\n") : "";
   useEffect(() => {
     if (!namesKey) return setTokens({});
-    adminGroupTokens(id, admin).then(setTokens).catch(() => {});
+    participantTokens(id, admin).then(setTokens).catch(() => {});
   }, [id, admin, namesKey]);
   const links: Record<string, string> = Object.fromEntries(
     Object.entries(tokens).map(([n, tok]) => [n, `${base()}#/t/${id}.${tok}`])
@@ -321,14 +329,21 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
               </Button>
             </div>
           </form>
-          {Object.keys(links).length > 0 && <p className="text-sm text-muted-foreground">{t.manualLinkHint}</p>}
           </Step>
         )}
 
         <Step
           n={ev.active ? 1 : 3}
           title={t.stepWhoTitle(ev.participants.length)}
-          hint={ev.participants.length > 0 ? (ev.separateGroups ? t.stepWhoHint : t.stepWhoHintMixed) : undefined}
+          hint={
+            ev.participants.length > 0 ? (
+              <>
+                {ev.separateGroups ? t.stepWhoHint : t.stepWhoHintMixed}
+                <br />
+                {t.resendHint}
+              </>
+            ) : undefined
+          }
         >
         {ev.participants.length === 0 && <p className="text-muted-foreground">{t.waitingFor}</p>}
         <GroupedList
@@ -423,23 +438,39 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                 tag={n === selfName ? <Badge variant="accent">{t.youTag}</Badge> : undefined}
                 right={
                   <>
-                    {ev.active && tokens[n] && (
+                    {ev.active && p.groupId === ADMIN_GROUP && tokens[n] && (
                       <IconAction label={`${t.openForThem} ${n}`} onClick={() => (location.hash = `#/t/${id}.${tokens[n]}`)}>
                         <Ticket className="h-4 w-4" />
                       </IconAction>
                     )}
                     {links[n] && (
                       <IconAction
-                        label={`${t.copyLink} ${n}`}
+                        label={`${t.resendLink} ${n}`}
                         onClick={async () => {
+                          // Share sheet on phones (WhatsApp, Messages…), copy on desktop.
+                          const msg = t.shareText(n, ev.name);
+                          if (navigator.share) {
+                            try {
+                              await navigator.share({ text: msg, url: links[n] });
+                              return;
+                            } catch (e) {
+                              if ((e as Error).name === "AbortError") return;
+                            }
+                          }
                           try {
-                            await navigator.clipboard.writeText(links[n]);
+                            await navigator.clipboard.writeText(`${msg} ${links[n]}`);
                             setCopiedName(n);
                             setTimeout(() => setCopiedName((c) => (c === n ? null : c)), 1800);
                           } catch {}
                         }}
                       >
-                        {copiedName === n ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
+                        {copiedName === n ? (
+                          <Check className="h-4 w-4" />
+                        ) : typeof navigator.share === "function" ? (
+                          <Share2 className="h-4 w-4" />
+                        ) : (
+                          <Link2 className="h-4 w-4" />
+                        )}
                       </IconAction>
                     )}
                     {!ev.active && (
@@ -494,7 +525,8 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         {(() => {
           // Organizer's own pick page (or, if she isn't playing, the first person she typed
           // in): its group panel lets her pass the phone around everyone she added.
-          const mine = selfToken ?? Object.values(tokens)[0];
+          const firstOfMine = ev.participants.find((p) => p.groupId === ADMIN_GROUP && tokens[p.name]);
+          const mine = selfToken ?? (firstOfMine ? tokens[firstOfMine.name] : undefined);
           if (!mine) return null;
           return (
             <Button variant={ev.active ? "default" : "ghost"} size={ev.active ? "lg" : "default"} asChild>

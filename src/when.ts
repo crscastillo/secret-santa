@@ -1,6 +1,5 @@
-// Party date & time. Picked with a native <input type="datetime-local"> (the browser
-// shows it in the device's own date/time format), stored as an ISO instant, and shown
-// back in each viewer's own locale and time zone.
+// Party date & time. Picked as a local "YYYY-MM-DDTHH:mm" wall time (see DateField),
+// stored as an ISO instant, and shown back in each viewer's own language and time zone.
 
 /** "2026-12-24T19:30" (local wall time from the input) → ISO instant, or "" if empty/invalid. */
 export function toIso(local: string): string {
@@ -14,7 +13,7 @@ export function toIso(local: string): string {
  * not "Thursday", when it's in Spanish) while the clock and day order follow the device
  * (a US phone: 7:30 p.m.; Spain: 19:30).
  */
-function dateLocale(lang: string): string[] {
+export function dateLocale(lang: string): string[] {
   const out: string[] = [];
   try {
     for (const l of navigator.languages?.length ? navigator.languages : [navigator.language]) {
@@ -50,9 +49,14 @@ export function formatWhen(iso: string | null | undefined, lang = "en"): string 
   }
 }
 
-/** Now, as the "YYYY-MM-DDTHH:mm" value a datetime-local input expects (used as its min). */
-export function nowLocalInput(): string {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
+/** A Date as a local "YYYY-MM-DD" (what <input type="date"> uses). */
+export function localDay(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** True when a local "YYYY-MM-DDTHH:mm" value is already in the past. */
+export function isPast(local: string): boolean {
+  const d = new Date(local);
+  return !isNaN(d.getTime()) && d.getTime() <= Date.now();
 }
