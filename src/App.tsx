@@ -232,7 +232,6 @@ function Organizer({ t }: { t: Dict }) {
               {!showCreate ? (
                 <Button
                   size="lg"
-                  variant="outline"
                   onClick={() => {
                     setEvent("");
                     setAmount("");
@@ -365,7 +364,7 @@ function Organizer({ t }: { t: Dict }) {
               </div>
             )}
 
-            {names.length < 3 && <p className="text-sm font-semibold text-destructive">{t.minPeople}</p>}
+            {names.length < 3 && <p className="text-sm font-semibold text-muted-foreground">{t.minPeopleLeft(3 - names.length)}</p>}
             <Button size="lg" disabled={names.length < 3} onClick={doDraw}>
               {t.draw}
             </Button>

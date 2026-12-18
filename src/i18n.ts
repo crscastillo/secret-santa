@@ -24,6 +24,14 @@ export const dict = {
     add: "Add",
     people: (n: number) => `${n} ${n === 1 ? "person" : "people"}`,
     minPeople: "Add at least 3 people to draw.",
+    minPeopleLeft: (n: number) => `Add ${n} more ${n === 1 ? "person" : "people"} to start (3 minimum).`,
+    activateConfirm: (n: number) =>
+      `Start with these ${n} people? Once started, no one else can join and the matches are fixed.`,
+    activateYes: "Yes, start",
+    forgetAdminWarn: (n: string) =>
+      `Forget "${n}"? This device will lose its organizer link — you won't be able to manage it or see matches unless you saved the link somewhere.`,
+    joinNameHint: "Only your own name. Bringing kids or someone without a phone? Add them on the next screen.",
+    alreadyDrawnHint: "Already joined? Open the personal link you got, or ask the organizer to resend it.",
     remove: "Remove",
     rename: "Rename",
     save: "Save",
@@ -188,6 +196,14 @@ export const dict = {
     add: "Añadir",
     people: (n: number) => `${n} ${n === 1 ? "persona" : "personas"}`,
     minPeople: "Añade al menos 3 personas para sortear.",
+    minPeopleLeft: (n: number) => `Añade ${n} ${n === 1 ? "persona" : "personas"} más para empezar (mínimo 3).`,
+    activateConfirm: (n: number) =>
+      `¿Empezar con estas ${n} personas? Después nadie más podrá unirse y los emparejamientos quedan fijos.`,
+    activateYes: "Sí, empezar",
+    forgetAdminWarn: (n: string) =>
+      `¿Olvidar "${n}"? Este dispositivo perderá su enlace de organizador: no podrás gestionarla ni ver los emparejamientos si no guardaste el enlace.`,
+    joinNameHint: "Solo tu nombre. ¿Vienes con niños o alguien sin teléfono? Añádelos en la siguiente pantalla.",
+    alreadyDrawnHint: "¿Ya te uniste? Abre tu enlace personal o pide al organizador que te lo reenvíe.",
     remove: "Quitar",
     rename: "Cambiar nombre",
     save: "Guardar",

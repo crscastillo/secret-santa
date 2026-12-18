@@ -92,6 +92,7 @@ export interface Mine {
   event: string;
   budget: string;
   date: string | null;
+  separateGroups: boolean;
   giver: string;
   active: boolean;
   picked: boolean;
@@ -332,6 +333,7 @@ export async function reveal(id: string, token: string): Promise<Mine | null> {
     event: party.name,
     budget: party.budget,
     date: party.date ?? null,
+    separateGroups: party.separateGroups !== false,
     giver: me.name,
     active: party.activatedAt !== null,
     picked: me.revealed,

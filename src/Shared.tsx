@@ -59,7 +59,7 @@ function IconAction({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "grid h-8 w-8 shrink-0 place-items-center rounded-full transition active:scale-90",
+        "grid h-10 w-10 shrink-0 place-items-center rounded-full transition active:scale-90",
         variant === "danger"
           ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           : "text-secondary hover:bg-secondary/10"
@@ -83,13 +83,15 @@ function PersonRow({ name, tag, right }: { name: string; tag?: ReactNode; right?
 }
 
 /** A numbered section of the organizer page: title, a one-line explanation, then its controls. */
-function Step({ n, title, hint, children }: { n: number; title: string; hint?: ReactNode; children?: ReactNode }) {
+function Step({ n, title, hint, children }: { n?: number; title: string; hint?: ReactNode; children?: ReactNode }) {
   return (
     <section className="flex flex-col gap-2.5">
       <div className="flex items-start gap-3">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-extrabold text-primary">
-          {n}
-        </span>
+        {n !== undefined && (
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-extrabold text-primary">
+            {n}
+          </span>
+        )}
         <div className="flex flex-col gap-0.5">
           <h2 className="font-extrabold leading-7">{title}</h2>
           {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
@@ -241,6 +243,8 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [confirmActivate, setConfirmActivate] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
   const [selfToken, setSelfToken] = useState(() => localStorage.getItem(selfTokenKey(id)));
   const [selfName, setSelfName] = useState(() => localStorage.getItem(selfNameKey(id)));
   const url = `${base()}#/e/${id}`;
@@ -277,6 +281,10 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
   };
 
   const groups = groupParticipants(t, ev.participants);
+  // Organizer's own pick page (or, if she isn't playing, the first person she typed in):
+  // its group panel lets her pass the phone around everyone she added.
+  const firstOfMine = ev.participants.find((p) => p.groupId === ADMIN_GROUP && tokens[p.name]);
+  const myPickToken = selfToken ?? (firstOfMine ? tokens[firstOfMine.name] : undefined);
 
   return (
     <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
@@ -323,6 +331,44 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         {!ev.active && <CardDescription>{t.adminSub}</CardDescription>}
       </CardHeader>
       <CardContent className="gap-6">
+        {err && (
+          <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">
+            {err}
+          </p>
+        )}
+        {ev.active && (
+          // Once picking has started, what matters most comes first: progress, then the
+          // organizer's own group's picks, then the backup list of matches.
+          <section className="flex flex-col gap-2.5 rounded-2xl bg-muted/60 p-4">
+            {ev.drawn ? (
+              <p className="text-lg font-extrabold">✅ {t.drawnOk}</p>
+            ) : (
+              <>
+                <p className="font-extrabold">🎴 {t.pickingProgress(ev.pickedCount, ev.participants.length)}</p>
+                <div
+                  className="h-2 overflow-hidden rounded-full bg-border"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={ev.participants.length}
+                  aria-valuenow={ev.pickedCount}
+                >
+                  <div
+                    className="h-full rounded-full bg-secondary transition-all"
+                    style={{ width: `${(ev.pickedCount / Math.max(ev.participants.length, 1)) * 100}%` }}
+                  />
+                </div>
+              </>
+            )}
+            {myPickToken && (
+              <Button size="lg" asChild>
+                <a href={`#/t/${id}.${myPickToken}`}>{selfToken ? t.openMyLink : t.openGroupPicks}</a>
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <a href={`#/m/${id}.${admin}`}>{t.reviewMatches}</a>
+            </Button>
+          </section>
+        )}
         {!ev.active && (
           <Step n={1} title={t.stepShareTitle} hint={t.stepShareHint}>
             <div className="flex gap-2">
@@ -351,12 +397,16 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
                 setTokens((cur) => ({ ...cur, [n]: r.token }));
               });
               setName("");
+              // Keep the keyboard up so the next name can be typed right away.
+              nameInput.current?.focus();
             }}
           >
             <div className="flex gap-2">
               <Input
+                ref={nameInput}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                enterKeyHint="enter"
                 placeholder={t.addPersonName}
                 aria-label={t.addPersonName}
                 autoCapitalize="words"
@@ -372,7 +422,7 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         )}
 
         <Step
-          n={ev.active ? 1 : 3}
+          n={ev.active ? undefined : 3}
           title={t.stepWhoTitle(ev.participants.length)}
           hint={
             ev.participants.length > 0 ? (
@@ -548,35 +598,38 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
         />
         </Step>
 
-        {err && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
-        {ev.drawn ? (
-          <Badge variant="secondary" className="w-fit px-4 py-2 text-sm">✅ {t.drawnOk}</Badge>
-        ) : ev.active ? (
-          <Badge variant="accent" className="w-fit px-4 py-2 text-sm">🎴 {t.pickingProgress(ev.pickedCount, ev.participants.length)}</Badge>
-        ) : (
+        {!ev.active && (
           <Step n={4} title={t.stepStartTitle} hint={t.activateHint}>
-            {ev.participants.length < 3 && <p className="text-sm font-semibold text-destructive">{t.minPeople}</p>}
-            <Button size="lg" disabled={busy || ev.participants.length < 3} onClick={() => act(() => activateEvent(id, admin))}>
-              {t.activateNow}
-            </Button>
+            {ev.participants.length < 3 ? (
+              <p className="text-sm font-semibold text-muted-foreground">{t.minPeopleLeft(3 - ev.participants.length)}</p>
+            ) : confirmActivate ? (
+              // Activating is one-way: joining closes and the draw is fixed. Ask once.
+              <div className="flex flex-col gap-2 rounded-xl border-2 border-primary/30 bg-primary/5 p-3">
+                <p className="text-sm font-semibold">{t.activateConfirm(ev.participants.length)}</p>
+                <div className="flex gap-2">
+                  <Button
+                    className="flex-1"
+                    disabled={busy}
+                    onClick={() =>
+                      act(async () => {
+                        await activateEvent(id, admin);
+                        setConfirmActivate(false);
+                      })
+                    }
+                  >
+                    {t.activateYes}
+                  </Button>
+                  <Button variant="ghost" onClick={() => setConfirmActivate(false)}>
+                    {t.cancel}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button size="lg" disabled={busy} onClick={() => setConfirmActivate(true)}>
+                {t.activateNow}
+              </Button>
+            )}
           </Step>
-        )}
-        {(() => {
-          // Organizer's own pick page (or, if she isn't playing, the first person she typed
-          // in): its group panel lets her pass the phone around everyone she added.
-          const firstOfMine = ev.participants.find((p) => p.groupId === ADMIN_GROUP && tokens[p.name]);
-          const mine = selfToken ?? (firstOfMine ? tokens[firstOfMine.name] : undefined);
-          if (!mine) return null;
-          return (
-            <Button variant={ev.active ? "default" : "ghost"} size={ev.active ? "lg" : "default"} asChild>
-              <a href={`#/t/${id}.${mine}`}>{selfToken ? t.openMyLink : t.openGroupPicks}</a>
-            </Button>
-          );
-        })()}
-        {ev.active && (
-          <Button variant="ghost" asChild>
-            <a href={`#/m/${id}.${admin}`}>{t.reviewMatches}</a>
-          </Button>
         )}
       </CardContent>
     </Card>
@@ -648,13 +701,30 @@ export function Matches({ t, id, admin }: { t: Dict; id: string; admin: string }
 /** Home-screen dashboard: parties this browser created or joined. */
 export function MyEvents({ t }: { t: Dict }) {
   const [parties, setParties] = useState<PartyEntry[]>(() => (cloudEnabled ? listMyParties() : []));
+  const [confirmForget, setConfirmForget] = useState<string | null>(null);
+  const keyOf = (p: PartyEntry) => `${p.role}-${p.id}`;
+  const doForget = (p: PartyEntry) => {
+    forgetParty(p);
+    setConfirmForget(null);
+    setParties((cur) => cur.filter((x) => keyOf(x) !== keyOf(p)));
+  };
   if (!cloudEnabled || parties.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{t.myParties}</h2>
       <ul className="flex flex-col gap-2">
-        {parties.map((p) => (
-          <li key={`${p.role}-${p.id}`} className="flex items-center gap-1 rounded-xl border border-border py-1 pl-1 pr-1">
+        {parties.map((p) =>
+          confirmForget === keyOf(p) ? (
+            // Forgetting an organizer entry drops the only saved copy of its admin link.
+            <li key={keyOf(p)} className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3">
+              <p className="text-sm font-semibold">{t.forgetAdminWarn(p.name || t.untitled)}</p>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={() => doForget(p)}>{t.forget}</Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmForget(null)}>{t.cancel}</Button>
+              </div>
+            </li>
+          ) : (
+          <li key={keyOf(p)} className="flex items-center gap-1 rounded-xl border border-border py-1 pl-1 pr-1">
             <a className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2" href={p.href}>
               <Badge variant={p.role === "admin" ? "default" : "secondary"} className="shrink-0 py-1">
                 {p.role === "admin" ? t.roleAdmin : t.roleGuest}
@@ -664,12 +734,13 @@ export function MyEvents({ t }: { t: Dict }) {
             <IconAction
               label={`${t.forget} ${p.name}`}
               variant="danger"
-              onClick={() => setParties((cur) => { forgetParty(p); return cur.filter((x) => !(x.role === p.role && x.id === p.id)); })}
+              onClick={() => (p.role === "admin" ? setConfirmForget(keyOf(p)) : doForget(p))}
             >
               <X className="h-4 w-4" />
             </IconAction>
           </li>
-        ))}
+          )
+        )}
       </ul>
     </div>
   );
@@ -721,6 +792,7 @@ export function Join({ t, id }: { t: Dict; id: string }) {
           <div className="text-6xl">🔒</div>
           <h1 className="text-2xl font-extrabold">{ev.name}</h1>
           <p className="text-muted-foreground">{t.alreadyDrawn}</p>
+          <p className="rounded-xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">{t.alreadyDrawnHint}</p>
         </CardContent>
       </Card>
     );
@@ -754,7 +826,6 @@ export function Join({ t, id }: { t: Dict; id: string }) {
           }}
         >
           <Input
-            autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t.yourName}
@@ -765,6 +836,7 @@ export function Join({ t, id }: { t: Dict; id: string }) {
           />
           <Button type="submit" disabled={busy || !name.trim()}>{t.join}</Button>
         </form>
+        <p className="-mt-1 text-sm text-muted-foreground">{t.joinNameHint}</p>
         {err && <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
         {ev.participants.length > 0 && (
           <>
@@ -932,10 +1004,8 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
             {me.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(me.date, t.locale)}</Badge>}
             <p className="text-muted-foreground">{t.waitingActivate}</p>
             {fromJoin && <p className="rounded-full bg-accent/20 px-4 py-2 font-semibold text-accent-foreground">{t.keepPage}</p>}
-            <Button className="w-full" onClick={load}>{t.refresh}</Button>
             {notifyPerm === "default" && (
               <Button
-                variant="outline"
                 className="w-full"
                 onClick={async () => setNotifyPerm(await enableNotify())}
               >
@@ -943,6 +1013,7 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
               </Button>
             )}
             {notifyPerm === "granted" && <p className="text-sm font-semibold text-secondary">🔔 {t.notifyOn}</p>}
+            <Button variant="ghost" size="sm" onClick={load}>🔄 {t.refresh}</Button>
 
             {!showAddGroup ? (
               <Button variant="link" className="mx-auto" onClick={() => setShowAddGroup(true)}>
@@ -979,7 +1050,7 @@ export function TokenReveal({ t, id, token, fromJoin }: { t: Dict; id: string; t
                   />
                   <Button type="submit" variant="secondary" disabled={groupBusy || !groupName.trim()}>{t.add}</Button>
                 </form>
-                <p className="text-sm text-muted-foreground">{t.excludeHint}</p>
+                {me.separateGroups && <p className="text-sm text-muted-foreground">{t.excludeHint}</p>}
               </>
             )}
             {err && <p className="w-full rounded-lg bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive">{err}</p>}
