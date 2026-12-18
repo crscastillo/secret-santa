@@ -3,10 +3,11 @@ import { Check, Copy, Link2, Pencil, Share2, Ticket, X } from "lucide-react";
 import type { Dict } from "./i18n";
 import { Reveal } from "./Reveal";
 import {
-  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, participantTokens, removePerson, renamePerson, activateEvent, reveal, pickPaper,
+  cloudEnabled, createEvent, getEvent, joinEvent, addToGroup, addParticipant, participantTokens, setEventDate, removePerson, renamePerson, activateEvent, reveal, pickPaper,
   myGroup, getAllocations, ADMIN_GROUP, type EventInfo, type Mine, type GroupMate, type ParticipantInfo, type Allocation,
 } from "./cloud";
-import { formatWhen } from "./when";
+import { formatWhen, isoToLocal, isPast, toIso } from "./when";
+import { DateField } from "./DateField";
 import { enableNotify, notifyPermission, showNotification } from "./notify";
 import { listMyParties, rememberEvent, rememberJoin, forgetParty, type PartyEntry } from "./myEvents";
 import { Button } from "@/components/ui/button";
@@ -235,6 +236,8 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
     Object.entries(tokens).map(([n, tok]) => [n, `${base()}#/t/${id}.${tok}`])
   );
   const [copiedName, setCopiedName] = useState<string | null>(null);
+  const [editingDate, setEditingDate] = useState(false);
+  const [dateDraft, setDateDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
@@ -279,7 +282,43 @@ export function Admin({ t, id, admin }: { t: Dict; id: string; admin: string }) 
     <Card className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <CardHeader>
         <CardTitle>{ev.name || t.adminTitle}</CardTitle>
-        {ev.date && <Badge variant="secondary" className="w-fit">🗓️ {formatWhen(ev.date, t.locale)}</Badge>}
+        {editingDate ? (
+          <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+            <DateField t={t} value={dateDraft} onChange={setDateDraft} />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                disabled={busy || (dateDraft !== "" && isPast(dateDraft))}
+                onClick={() =>
+                  act(async () => {
+                    await setEventDate(id, admin, toIso(dateDraft));
+                    setEditingDate(false);
+                  })
+                }
+              >
+                {t.save}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setEditingDate(false)}>
+                {t.cancel}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setDateDraft(ev.date && new Date(ev.date).getTime() > Date.now() ? isoToLocal(ev.date) : "");
+              setEditingDate(true);
+            }}
+            aria-label={t.editDate}
+            className="w-fit"
+          >
+            <Badge variant="secondary" className="hover:bg-secondary/20">
+              🗓️ {ev.date ? formatWhen(ev.date, t.locale) : t.addDate}
+              <Pencil className="ml-1 h-3 w-3" />
+            </Badge>
+          </button>
+        )}
         {ev.budget && <Badge variant="accent" className="w-fit">💰 {t.budgetLine(ev.budget)}</Badge>}
         {!ev.active && <CardDescription>{t.adminSub}</CardDescription>}
       </CardHeader>

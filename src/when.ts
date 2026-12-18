@@ -49,6 +49,15 @@ export function formatWhen(iso: string | null | undefined, lang = "en"): string 
   }
 }
 
+/** ISO instant → local "YYYY-MM-DDTHH:mm" (the DateField value), or "" if empty/invalid. */
+export function isoToLocal(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${localDay(d)}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 /** A Date as a local "YYYY-MM-DD" (what <input type="date"> uses). */
 export function localDay(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");

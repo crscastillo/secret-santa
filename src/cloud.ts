@@ -232,6 +232,16 @@ export async function participantTokens(id: string, admin: string): Promise<Reco
   return Object.fromEntries(party.participants.map((p) => [p.name, p.token]));
 }
 
+/** Organizer changes (or clears, with "") the party date — allowed at any stage. */
+export async function setEventDate(id: string, admin: string, date: string): Promise<null> {
+  const party = await getParty(id);
+  if (!party || party.adminToken !== admin) throw new CloudError("forbidden");
+  if (date && (isNaN(Date.parse(date)) || Date.parse(date) <= Date.now())) throw new CloudError("bad_date");
+  party.date = date || null;
+  await putParty(party);
+  return null;
+}
+
 export async function removePerson(id: string, admin: string, name: string): Promise<null> {
   const party = await getParty(id);
   if (!party || party.adminToken !== admin || party.activatedAt !== null) throw new CloudError("forbidden");
